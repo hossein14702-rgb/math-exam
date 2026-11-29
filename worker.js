@@ -155,11 +155,30 @@ export default {
       }
  
  
+      // وضعیت عمومی فعال/غیرفعال معلم هوشمند برای کنترل تب دانش‌آموز
+      // در صورت نبود تنظیم ذخیره‌شده، به‌صورت امن غیرفعال است.
+      if (url.pathname === "/api/student/ai-teacher-status" && request.method === "GET") {
+        try {
+          const row = await env.DB.prepare("SELECT config_json FROM ai_teacher_config WHERE id = 1").first();
+          let responseEnabled = false;
+          if (row?.config_json) {
+            const saved = JSON.parse(row.config_json);
+            responseEnabled = saved?.responseEnabled === true;
+          }
+          return json({ ok: true, responseEnabled }, 200, {
+            ...cors,
+            "Cache-Control": "no-store, no-cache, must-revalidate"
+          });
+        } catch (error) {
+          return json({ ok: false, responseEnabled: false, error: "وضعیت معلم هوشمند قابل دریافت نیست." }, 503, cors);
+        }
+      }
+ 
       // تنظیمات پایدار معلم هوشمند؛ فقط برای معلم واردشده
       if (url.pathname === "/api/teacher/ai-teacher-settings" && request.method === "GET") {
         try {
           const row = await env.DB.prepare("SELECT config_json, version, updated_at FROM ai_teacher_config WHERE id = 1").first();
-          const defaults = { version:1, mode:"adaptive", tone:"دوستانه و صمیمی", detail:"متناسب با سطح دانش‌آموز", globalRules:"", topicRules:[], examPolicy:"block", afterExam:"آموزش و حل تشریحی مجاز باشد", boundaries:"" };
+          const defaults = { version:1, responseEnabled:false, mode:"adaptive", tone:"دوستانه و صمیمی", detail:"متناسب با سطح دانش‌آموز", globalRules:"", topicRules:[], examPolicy:"block", afterExam:"آموزش و حل تشریحی مجاز باشد", boundaries:"" };
           let config = defaults;
           if (row && row.config_json) {
             try { const parsed = JSON.parse(row.config_json); if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) config = { ...defaults, ...parsed }; }
@@ -179,7 +198,7 @@ export default {
         const cleanText = (v,max) => typeof v === "string" ? v.trim().slice(0,max) : "";
         const mode = ["adaptive","hint","step","direct"].includes(raw.mode) ? raw.mode : "adaptive";
         const topicRules = Array.isArray(raw.topicRules) ? raw.topicRules.slice(0,100).map(r => ({grade:cleanText(r?.grade,40),topic:cleanText(r?.topic,160),instruction:cleanText(r?.instruction,3000)})).filter(r => r.topic && r.instruction) : [];
-        const config = {version:1,mode,tone:cleanText(raw.tone,80) || "دوستانه و صمیمی",detail:cleanText(raw.detail,80) || "متناسب با سطح دانش‌آموز",globalRules:cleanText(raw.globalRules,6000),topicRules,examPolicy:["block","hint"].includes(raw.examPolicy)?raw.examPolicy:"block",afterExam:cleanText(raw.afterExam,100),boundaries:cleanText(raw.boundaries,4000)};
+        const config = {version:1,responseEnabled:raw.responseEnabled === true,mode,tone:cleanText(raw.tone,80) || "دوستانه و صمیمی",detail:cleanText(raw.detail,80) || "متناسب با سطح دانش‌آموز",globalRules:cleanText(raw.globalRules,6000),topicRules,examPolicy:["block","hint"].includes(raw.examPolicy)?raw.examPolicy:"block",afterExam:cleanText(raw.afterExam,100),boundaries:cleanText(raw.boundaries,4000)};
         const serialized = JSON.stringify(config);
         if (serialized.length > 24000) return json({ok:false,error:"حجم نهایی تنظیمات بیش از حد مجاز است."},413,cors);
         const updatedAt = new Date().toISOString();
@@ -295,7 +314,7 @@ export default {
         }
  
         let config = {
-          responseEnabled: true,
+          responseEnabled: false,
           mode: "adaptive",
           tone: "دوستانه و صمیمی",
           detail: "متناسب با سطح دانش‌آموز",
