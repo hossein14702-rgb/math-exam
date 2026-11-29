@@ -1579,7 +1579,7 @@ body.page-loading{
    </div>
    <nav class="student-tabs" role="tablist" aria-label="بخش‌های دانش‌آموز">
     <button type="button" class="student-tab active" id="examTabButton" role="tab" aria-selected="true" aria-controls="examTabPanel">📝 آزمون</button>
-    <button type="button" class="student-tab" id="aiTeacherTabButton" role="tab" aria-selected="false" aria-controls="aiTeacherTabPanel">🤖 معلم هوشمند</button>
+    <button type="button" class="student-tab" id="aiTeacherTabButton" role="tab" aria-selected="false" aria-controls="aiTeacherTabPanel" disabled title="معلم هوشمند فعلاً غیرفعال است">🤖 معلم هوشمند (به‌زودی)</button>
    </nav>
    <div id="examTabPanel" class="student-tab-panel">
    <section id="studentHero" class="student-hero hidden">
@@ -5524,8 +5524,38 @@ async function initializePage(){
 let aiTeacherHistory = [];
 let aiTeacherBusy = false;
 let aiTeacherUnavailable = false;
+let aiTeacherGloballyEnabled = false;
+ 
+async function loadAiTeacherGlobalStatus() {
+    const button = $("aiTeacherTabButton");
+    if (!button) return;
+    // تا زمان دریافت وضعیت معتبر از سرور، تب غیرفعال می‌ماند.
+    button.disabled = true;
+    button.setAttribute("aria-disabled", "true");
+    try {
+        const response = await fetch(`${API}/api/student/ai-teacher-status`, {
+            method: "GET",
+            headers: { "Accept": "application/json" },
+            cache: "no-store"
+        });
+        const data = await readApiJson(response);
+        aiTeacherGloballyEnabled = response.ok && data.ok === true && data.responseEnabled === true;
+    } catch (error) {
+        aiTeacherGloballyEnabled = false;
+    }
+    button.disabled = !aiTeacherGloballyEnabled;
+    button.setAttribute("aria-disabled", aiTeacherGloballyEnabled ? "false" : "true");
+    button.textContent = aiTeacherGloballyEnabled ? "🤖 معلم هوشمند" : "🤖 معلم هوشمند (به‌زودی)";
+    button.title = aiTeacherGloballyEnabled ? "ورود به معلم هوشمند" : "معلم هوشمند فعلاً غیرفعال است";
+    if (!aiTeacherGloballyEnabled) {
+        aiTeacherUnavailable = true;
+        setAiTeacherStatus("معلم هوشمند فعلاً توسط مدیر غیرفعال شده است.", true);
+        activateStudentTab("exam");
+    }
+}
  
 function activateStudentTab(tabName) {
+    if (tabName === "ai" && !aiTeacherGloballyEnabled) return;
     const examActive = tabName !== "ai";
     const examButton = $("examTabButton");
     const aiButton = $("aiTeacherTabButton");
@@ -5593,6 +5623,10 @@ async function sendAiTeacherMessage() {
     const send = $("aiTeacherSend");
     const message = String(input?.value || "").trim();
     const id = getCurrentAiAttemptId();
+    if (!aiTeacherGloballyEnabled) {
+        setAiTeacherStatus("معلم هوشمند فعلاً توسط مدیر غیرفعال شده است.", true);
+        return;
+    }
     if (!message || aiTeacherBusy) return;
     if (!id) {
         setAiTeacherStatus("برای شروع گفتگو، ابتدا یک آزمون را انتخاب و شروع کن.", true);
@@ -5659,7 +5693,7 @@ $("aiTeacherInput")?.addEventListener("keydown", event => {
 ========================= */
  
 activateStudentTab("exam");
-activateStudentTab("exam");
+loadAiTeacherGlobalStatus();
 initializePage().catch(error => {
  
     console.error(
