@@ -1563,7 +1563,7 @@ body.page-loading{
 .anam-avatar-btn{border:0;border-radius:10px;padding:9px 13px;font:inherit;font-size:12px;font-weight:700;cursor:pointer;background:#2563eb;color:#fff}
 .anam-avatar-btn.secondary{background:#e2e8f0;color:#334155}
 .anam-avatar-btn:disabled{opacity:.5;cursor:not-allowed}
-#anamAvatarVideo{display:block;width:100%;max-height:430px;aspect-ratio:16/9;object-fit:cover;border-radius:12px;background:#0f172a}
+#anamAvatarVideo{display:block;width:100%;max-height:430px;min-height:190px;aspect-ratio:16/9;object-fit:cover;border-radius:12px;background:#0f172a}#anamAvatarVideo.connected{background:#000}
 @media(max-width:480px){.anam-avatar-panel{padding:9px}.anam-avatar-toolbar{align-items:flex-start}.anam-avatar-actions{width:100%}.anam-avatar-btn{flex:1}}
  
 @media(max-width:480px){.student-tabs{gap:6px;padding:5px}.student-tab{font-size:13px;min-height:45px}.ai-teacher-card{padding:14px}.ai-chat-send{min-width:70px}}
@@ -1828,9 +1828,9 @@ body.page-loading{
         <button type="button" id="anamAvatarStop" class="anam-avatar-btn secondary" disabled>پایان</button>
        </div>
       </div>
-      <video id="anamAvatarVideo" autoplay playsinline></video>
+      <video id="anamAvatarVideo" autoplay playsinline webkit-playsinline></video>
      </div>
-     <div id="aiTeacherStatus" class="ai-teacher-status" role="status">برای شروع گفتگو، ابتدا یک آزمون را انتخاب و شروع کن.</div>
+     <div id="aiTeacherStatus" class="ai-teacher-status" role="status">سؤالت را بنویس؛ برای گفتگوی مستقل نیازی به شروع آزمون نیست.</div>
      <div id="aiTeacherMessages" class="ai-chat-messages" aria-live="polite">
       <div class="ai-chat-empty">اینجا می‌توانی درباره درس و سؤال‌هایت گفتگو کنی.</div>
      </div>
@@ -5539,17 +5539,17 @@ async function initializePage(){
  
  
 /* =========================
-   تب آزمون و معلم هوشمند
+   تب آزمون و معلم هوشمند مستقل
 ========================= */
 let aiTeacherHistory = [];
 let aiTeacherBusy = false;
 let aiTeacherUnavailable = false;
 let aiTeacherGloballyEnabled = false;
+const AI_TEACHER_HISTORY_KEY = "math_exam_ai_teacher_history_global";
  
 async function loadAiTeacherGlobalStatus() {
     const button = $("aiTeacherTabButton");
     if (!button) return;
-    // تا زمان دریافت وضعیت معتبر از سرور، تب غیرفعال می‌ماند.
     button.disabled = true;
     button.setAttribute("aria-disabled", "true");
     try {
@@ -5565,12 +5565,14 @@ async function loadAiTeacherGlobalStatus() {
     }
     button.disabled = !aiTeacherGloballyEnabled;
     button.setAttribute("aria-disabled", aiTeacherGloballyEnabled ? "false" : "true");
-    button.textContent = aiTeacherGloballyEnabled ? "🤖 معلم هوشمند" : "🤖 معلم هوشمند (به‌زودی)";
+    button.textContent = aiTeacherGloballyEnabled ? "🤖 معلم هوشمند" : "🤖 معلم هوشمند (غیرفعال)";
     button.title = aiTeacherGloballyEnabled ? "ورود به معلم هوشمند" : "معلم هوشمند فعلاً غیرفعال است";
+    aiTeacherUnavailable = !aiTeacherGloballyEnabled;
     if (!aiTeacherGloballyEnabled) {
-        aiTeacherUnavailable = true;
         setAiTeacherStatus("معلم هوشمند فعلاً توسط مدیر غیرفعال شده است.", true);
         activateStudentTab("exam");
+    } else {
+        refreshAiTeacherAvailability();
     }
 }
  
@@ -5590,12 +5592,11 @@ function activateStudentTab(tabName) {
     aiPanel.hidden = examActive;
     if (!examActive) refreshAiTeacherAvailability();
 }
-function getCurrentAiAttemptId() {
-    return attemptId || localStorage.getItem("math_exam_attempt_id") || null;
+ 
+function aiTeacherHistoryKey() {
+    return AI_TEACHER_HISTORY_KEY;
 }
-function aiTeacherHistoryKey(id) {
-    return "math_exam_ai_teacher_history_" + String(id || "no-attempt");
-}
+ 
 function renderAiTeacherHistory() {
     const box = $("aiTeacherMessages");
     if (!box) return;
@@ -5609,6 +5610,7 @@ function renderAiTeacherHistory() {
     }).join("");
     box.scrollTop = box.scrollHeight;
 }
+ 
 function setAiTeacherStatus(message, disabled = false) {
     const status = $("aiTeacherStatus");
     const input = $("aiTeacherInput");
@@ -5617,27 +5619,29 @@ function setAiTeacherStatus(message, disabled = false) {
         status.textContent = message;
         status.classList.toggle("disabled", Boolean(disabled));
     }
-    if (input) input.disabled = Boolean(disabled) || aiTeacherBusy;
-    if (send) send.disabled = Boolean(disabled) || aiTeacherBusy;
+    const canUse = aiTeacherGloballyEnabled && !aiTeacherUnavailable && !aiTeacherBusy;
+    if (input) input.disabled = !canUse || Boolean(disabled);
+    if (send) send.disabled = !canUse || Boolean(disabled);
 }
+ 
 function refreshAiTeacherAvailability() {
-    const id = getCurrentAiAttemptId();
-    if (!id) {
+    if (!aiTeacherGloballyEnabled) {
         aiTeacherUnavailable = true;
         aiTeacherHistory = [];
         renderAiTeacherHistory();
-        setAiTeacherStatus("برای استفاده از معلم هوشمند، ابتدا از تب «آزمون» یک آزمون را انتخاب و شروع کن.", true);
+        setAiTeacherStatus("معلم هوشمند فعلاً توسط مدیر غیرفعال شده است.", true);
         return;
     }
     aiTeacherUnavailable = false;
     try {
-        const saved = localStorage.getItem(aiTeacherHistoryKey(id));
+        const saved = localStorage.getItem(aiTeacherHistoryKey());
         const parsed = saved ? JSON.parse(saved) : [];
         aiTeacherHistory = Array.isArray(parsed) ? parsed.slice(-30) : [];
     } catch (e) { aiTeacherHistory = []; }
     renderAiTeacherHistory();
-    setAiTeacherStatus("آماده پاسخ‌گویی هستم. سؤالت را بنویس.", false);
+    setAiTeacherStatus("آماده پاسخ‌گویی هستم. سؤالت را بنویس؛ نیازی به شروع آزمون نیست.", false);
 }
+ 
 let anamClient = null;
 let anamSdkPromise = null;
 let anamAvatarStarting = false;
@@ -5649,9 +5653,8 @@ function setAnamAvatarStatus(message) {
  
 async function startAnamAvatar() {
     if (anamClient || anamAvatarStarting) return;
-    const attempt = getCurrentAiAttemptId();
-    if (!attempt) {
-        setAnamAvatarStatus("ابتدا یک آزمون را شروع کن.");
+    if (!aiTeacherGloballyEnabled) {
+        setAnamAvatarStatus("معلم هوشمند فعلاً توسط مدیر غیرفعال شده است.");
         return;
     }
  
@@ -5667,7 +5670,7 @@ async function startAnamAvatar() {
             method: "POST",
             headers: { "Content-Type": "application/json", "Accept": "application/json" },
             cache: "no-store",
-            body: JSON.stringify({ attemptId: attempt })
+            body: JSON.stringify({})
         });
         const tokenData = await readApiJson(tokenResponse);
         if (!tokenResponse.ok || tokenData.ok !== true || !tokenData.sessionToken) {
@@ -5683,17 +5686,21 @@ async function startAnamAvatar() {
         }
  
         const client = sdk.createClient(tokenData.sessionToken, { disableInputAudio: true });
+        if (!video) throw new Error("محل نمایش تصویر معلم پیدا نشد.");
+        video.autoplay = true;
+        video.playsInline = true;
+        video.setAttribute("playsinline", "");
+        video.setAttribute("webkit-playsinline", "");
         await client.streamToVideoElement("anamAvatarVideo");
         anamClient = client;
  
-        if (video) {
-            video.autoplay = true;
-            video.playsInline = true;
-            video.classList.add("connected");
-            try { await video.play(); } catch (_) {}
+        // بعضی مرورگرهای موبایل برای شروع پخش به فراخوانی play نیاز دارند.
+        try { await video.play(); } catch (playError) {
+            console.warn("Anam video autoplay was blocked:", playError);
         }
+        video.classList.add("connected");
         if (stopButton) stopButton.disabled = false;
-        setAnamAvatarStatus("معلم تصویری متصل است. سؤال را بنویس تا پاسخ را با صدای Aylin بشنوی.");
+        setAnamAvatarStatus("معلم تصویری متصل است. حالا سؤال را بفرست تا پاسخ را با صدا و تصویر بشنوی.");
     } catch (error) {
         console.error("Anam avatar start failed:", error);
         setAnamAvatarStatus(error?.message || "اتصال به معلم تصویری برقرار نشد.");
@@ -5718,6 +5725,7 @@ async function stopAnamAvatar() {
     if (video) {
         try { video.pause(); } catch (_) {}
         video.srcObject = null;
+        video.classList.remove("connected");
     }
     if (startButton) startButton.disabled = false;
     setAnamAvatarStatus("اتصال معلم تصویری پایان یافت. برای شروع دوباره دکمه شروع را بزن.");
@@ -5727,16 +5735,12 @@ async function sendAiTeacherMessage() {
     const input = $("aiTeacherInput");
     const send = $("aiTeacherSend");
     const message = String(input?.value || "").trim();
-    const id = getCurrentAiAttemptId();
-    if (!aiTeacherGloballyEnabled) {
+    if (!aiTeacherGloballyEnabled || aiTeacherUnavailable) {
         setAiTeacherStatus("معلم هوشمند فعلاً توسط مدیر غیرفعال شده است.", true);
         return;
     }
     if (!message || aiTeacherBusy) return;
-    if (!id) {
-        setAiTeacherStatus("برای شروع گفتگو، ابتدا یک آزمون را انتخاب و شروع کن.", true);
-        return;
-    }
+ 
     const priorHistory = aiTeacherHistory.slice(-8);
     aiTeacherHistory.push({ role: "user", content: message });
     renderAiTeacherHistory();
@@ -5749,16 +5753,22 @@ async function sendAiTeacherMessage() {
         const response = await fetch(`${API}/api/student/ai-teacher-chat`, {
             method: "POST",
             headers: { "Content-Type": "application/json", "Accept": "application/json" },
-            body: JSON.stringify({ attemptId: id, message, history: priorHistory })
+            body: JSON.stringify({ message, history: priorHistory })
         });
         const data = await readApiJson(response);
         if (!response.ok || data.ok !== true) {
             const errorText = String(data.error || data.message || "دریافت پاسخ از معلم هوشمند ناموفق بود.");
-            if (/غیرفعال|disabled|not enabled|پاسخ.?گویی/i.test(errorText)) {
+            if (data.code === "AI_TEACHER_DISABLED" || /غیرفعال|disabled|not enabled|پاسخ.?گویی/i.test(errorText)) {
                 aiTeacherUnavailable = true;
+                aiTeacherGloballyEnabled = false;
+                const tabButton = $("aiTeacherTabButton");
+                if (tabButton) {
+                    tabButton.disabled = true;
+                    tabButton.textContent = "🤖 معلم هوشمند (غیرفعال)";
+                }
                 aiTeacherHistory.pop();
                 renderAiTeacherHistory();
-                setAiTeacherStatus("پاسخ‌گویی معلم هوشمند در حال حاضر توسط مدیر غیرفعال شده است. لطفاً بعداً مراجعه کن.", true);
+                setAiTeacherStatus("پاسخ‌گویی معلم هوشمند در حال حاضر توسط مدیر غیرفعال شده است.", true);
                 return;
             }
             throw new Error(errorText);
@@ -5767,19 +5777,20 @@ async function sendAiTeacherMessage() {
         if (!answer) throw new Error("پاسخی از معلم هوشمند دریافت نشد.");
         aiTeacherHistory.push({ role: "assistant", content: answer });
         aiTeacherHistory = aiTeacherHistory.slice(-30);
-        try { localStorage.setItem(aiTeacherHistoryKey(id), JSON.stringify(aiTeacherHistory)); } catch (e) {}
+        try { localStorage.setItem(aiTeacherHistoryKey(), JSON.stringify(aiTeacherHistory)); } catch (e) {}
         renderAiTeacherHistory();
+ 
         if (anamClient) {
             setAnamAvatarStatus("معلم در حال توضیح پاسخ است...");
             try {
                 await anamClient.talk(answer);
-                setAnamAvatarStatus("پاسخ با صدای Aylin پخش شد. اگر ابهامی داری، بپرس.");
+                setAnamAvatarStatus("پاسخ با تصویر و صدای Aylin پخش شد. اگر ابهامی داری، بپرس.");
             } catch (speechError) {
                 console.error("Anam speech error:", speechError);
-                setAnamAvatarStatus("پاسخ متنی نمایش داده شد، اما پخش صدا ناموفق بود. اتصال آواتار را دوباره بررسی کن.");
+                setAnamAvatarStatus("پاسخ متنی نمایش داده شد، اما پخش گفتار آواتار ناموفق بود. اتصال را دوباره برقرار کن.");
             }
         } else {
-            setAnamAvatarStatus("برای شنیدن پاسخ با صدای Aylin، ابتدا معلم تصویری را شروع کن.");
+            setAnamAvatarStatus("پاسخ متنی آماده است. برای شنیدن و دیدن توضیح، ابتدا «شروع معلم تصویری» را بزن.");
         }
         setAiTeacherStatus("پاسخ دریافت شد. اگر هنوز ابهامی داری، بپرس.", false);
     } catch (error) {
@@ -5789,10 +5800,8 @@ async function sendAiTeacherMessage() {
     } finally {
         aiTeacherBusy = false;
         if (send) send.textContent = "ارسال";
-        if (!aiTeacherUnavailable && getCurrentAiAttemptId()) {
-            if (input) input.disabled = false;
-            if (send) send.disabled = false;
-        }
+        if (input) input.disabled = !aiTeacherGloballyEnabled || aiTeacherUnavailable;
+        if (send) send.disabled = !aiTeacherGloballyEnabled || aiTeacherUnavailable;
     }
 }
 $("examTabButton")?.addEventListener("click", () => activateStudentTab("exam"));
@@ -5858,4 +5867,4 @@ initializePage().catch(error => {
    <p class="footer-copy">© تمامی حقوق محفوظ است</p>
   </footer>
  </body>
- </html>
+         </html>
