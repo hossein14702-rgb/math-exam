@@ -1556,6 +1556,16 @@ body.page-loading{
 .ai-chat-send{flex:none;min-width:82px;height:48px;border:0;border-radius:12px;background:#2563eb;color:#fff;font-family:inherit;font-weight:800;cursor:pointer}
 .ai-chat-send:disabled,.ai-chat-compose textarea:disabled{opacity:.55;cursor:not-allowed}
 .ai-chat-note{margin:10px 2px 0;color:#94a3b8;font-size:11px;line-height:1.8}
+.anam-avatar-panel{margin:12px 0 16px;padding:12px;border:1px solid #dbeafe;border-radius:16px;background:linear-gradient(145deg,#f8fbff,#eff6ff)}
+.anam-avatar-toolbar{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:10px}
+#anamAvatarStatus{font-size:12px;line-height:1.8;color:#1e40af}
+.anam-avatar-actions{display:flex;gap:7px;flex-wrap:wrap}
+.anam-avatar-btn{border:0;border-radius:10px;padding:9px 13px;font:inherit;font-size:12px;font-weight:700;cursor:pointer;background:#2563eb;color:#fff}
+.anam-avatar-btn.secondary{background:#e2e8f0;color:#334155}
+.anam-avatar-btn:disabled{opacity:.5;cursor:not-allowed}
+#anamAvatarVideo{display:block;width:100%;max-height:430px;aspect-ratio:16/9;object-fit:cover;border-radius:12px;background:#0f172a}
+@media(max-width:480px){.anam-avatar-panel{padding:9px}.anam-avatar-toolbar{align-items:flex-start}.anam-avatar-actions{width:100%}.anam-avatar-btn{flex:1}}
+ 
 @media(max-width:480px){.student-tabs{gap:6px;padding:5px}.student-tab{font-size:13px;min-height:45px}.ai-teacher-card{padding:14px}.ai-chat-send{min-width:70px}}
 </style>
  
@@ -1809,6 +1819,16 @@ body.page-loading{
        <h2>معلم هوشمند</h2>
        <p>سؤالت را بپرس؛ قدم‌به‌قدم راهنمایی‌ات می‌کنم.</p>
       </div>
+     </div>
+     <div class="anam-avatar-panel">
+      <div class="anam-avatar-toolbar">
+       <span id="anamAvatarStatus" role="status">برای دیدن معلم تصویری، دکمه شروع را بزن.</span>
+       <div class="anam-avatar-actions">
+        <button type="button" id="anamAvatarStart" class="anam-avatar-btn">▶ شروع معلم تصویری</button>
+        <button type="button" id="anamAvatarStop" class="anam-avatar-btn secondary" disabled>پایان</button>
+       </div>
+      </div>
+      <video id="anamAvatarVideo" autoplay playsinline></video>
      </div>
      <div id="aiTeacherStatus" class="ai-teacher-status" role="status">برای شروع گفتگو، ابتدا یک آزمون را انتخاب و شروع کن.</div>
      <div id="aiTeacherMessages" class="ai-chat-messages" aria-live="polite">
@@ -5618,6 +5638,91 @@ function refreshAiTeacherAvailability() {
     renderAiTeacherHistory();
     setAiTeacherStatus("آماده پاسخ‌گویی هستم. سؤالت را بنویس.", false);
 }
+let anamClient = null;
+let anamSdkPromise = null;
+let anamAvatarStarting = false;
+ 
+function setAnamAvatarStatus(message) {
+    const status = $("anamAvatarStatus");
+    if (status) status.textContent = message;
+}
+ 
+async function startAnamAvatar() {
+    if (anamClient || anamAvatarStarting) return;
+    const attempt = getCurrentAiAttemptId();
+    if (!attempt) {
+        setAnamAvatarStatus("ابتدا یک آزمون را شروع کن.");
+        return;
+    }
+ 
+    const startButton = $("anamAvatarStart");
+    const stopButton = $("anamAvatarStop");
+    const video = $("anamAvatarVideo");
+    anamAvatarStarting = true;
+    if (startButton) startButton.disabled = true;
+    setAnamAvatarStatus("در حال اتصال به معلم تصویری...");
+ 
+    try {
+        const tokenResponse = await fetch(`${API}/api/student/anam-session`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json", "Accept": "application/json" },
+            cache: "no-store",
+            body: JSON.stringify({ attemptId: attempt })
+        });
+        const tokenData = await readApiJson(tokenResponse);
+        if (!tokenResponse.ok || tokenData.ok !== true || !tokenData.sessionToken) {
+            throw new Error(tokenData.error || "ساخت نشست آواتار ناموفق بود.");
+        }
+ 
+        if (!anamSdkPromise) {
+            anamSdkPromise = import("https://esm.sh/@anam-ai/js-sdk@4.29.3");
+        }
+        const sdk = await anamSdkPromise;
+        if (typeof sdk.createClient !== "function") {
+            throw new Error("نسخه SDK آواتار قابل بارگذاری نیست.");
+        }
+ 
+        const client = sdk.createClient(tokenData.sessionToken, { disableInputAudio: true });
+        await client.streamToVideoElement("anamAvatarVideo");
+        anamClient = client;
+ 
+        if (video) {
+            video.autoplay = true;
+            video.playsInline = true;
+            video.classList.add("connected");
+            try { await video.play(); } catch (_) {}
+        }
+        if (stopButton) stopButton.disabled = false;
+        setAnamAvatarStatus("معلم تصویری متصل است. سؤال را بنویس تا پاسخ را با صدای Aylin بشنوی.");
+    } catch (error) {
+        console.error("Anam avatar start failed:", error);
+        setAnamAvatarStatus(error?.message || "اتصال به معلم تصویری برقرار نشد.");
+        if (startButton) startButton.disabled = false;
+    } finally {
+        anamAvatarStarting = false;
+    }
+}
+ 
+async function stopAnamAvatar() {
+    const client = anamClient;
+    anamClient = null;
+    const startButton = $("anamAvatarStart");
+    const stopButton = $("anamAvatarStop");
+    const video = $("anamAvatarVideo");
+    if (stopButton) stopButton.disabled = true;
+    try {
+        await client?.stopStreaming();
+    } catch (error) {
+        console.warn("Anam avatar stop warning:", error);
+    }
+    if (video) {
+        try { video.pause(); } catch (_) {}
+        video.srcObject = null;
+    }
+    if (startButton) startButton.disabled = false;
+    setAnamAvatarStatus("اتصال معلم تصویری پایان یافت. برای شروع دوباره دکمه شروع را بزن.");
+}
+ 
 async function sendAiTeacherMessage() {
     const input = $("aiTeacherInput");
     const send = $("aiTeacherSend");
@@ -5664,6 +5769,18 @@ async function sendAiTeacherMessage() {
         aiTeacherHistory = aiTeacherHistory.slice(-30);
         try { localStorage.setItem(aiTeacherHistoryKey(id), JSON.stringify(aiTeacherHistory)); } catch (e) {}
         renderAiTeacherHistory();
+        if (anamClient) {
+            setAnamAvatarStatus("معلم در حال توضیح پاسخ است...");
+            try {
+                await anamClient.talk(answer);
+                setAnamAvatarStatus("پاسخ با صدای Aylin پخش شد. اگر ابهامی داری، بپرس.");
+            } catch (speechError) {
+                console.error("Anam speech error:", speechError);
+                setAnamAvatarStatus("پاسخ متنی نمایش داده شد، اما پخش صدا ناموفق بود. اتصال آواتار را دوباره بررسی کن.");
+            }
+        } else {
+            setAnamAvatarStatus("برای شنیدن پاسخ با صدای Aylin، ابتدا معلم تصویری را شروع کن.");
+        }
         setAiTeacherStatus("پاسخ دریافت شد. اگر هنوز ابهامی داری، بپرس.", false);
     } catch (error) {
         aiTeacherHistory.pop();
@@ -5681,6 +5798,11 @@ async function sendAiTeacherMessage() {
 $("examTabButton")?.addEventListener("click", () => activateStudentTab("exam"));
 $("aiTeacherTabButton")?.addEventListener("click", () => activateStudentTab("ai"));
 $("aiTeacherSend")?.addEventListener("click", sendAiTeacherMessage);
+$("anamAvatarStart")?.addEventListener("click", startAnamAvatar);
+$("anamAvatarStop")?.addEventListener("click", stopAnamAvatar);
+window.addEventListener("pagehide", () => {
+    try { anamClient?.stopStreaming(); } catch (_) {}
+});
 $("aiTeacherInput")?.addEventListener("keydown", event => {
     if (event.key === "Enter" && !event.shiftKey) {
         event.preventDefault();
