@@ -275,6 +275,94 @@ export default {
       }
  
       // =========================================================
+      // POST /api/student/anam-session
+      // ساخت توکن کوتاه‌عمر Anam؛ کلید اصلی فقط در Worker می‌ماند.
+      // آواتار از Persona منتشرشده در Anam Lab و صدای ذخیره‌شده همان Persona استفاده می‌کند.
+      // =========================================================
+      if (
+        request.method === "POST" &&
+        url.pathname === "/api/student/anam-session"
+      ) {
+        if (!env.ANAM_API_KEY || !env.ANAM_PERSONA_ID) {
+          return json({
+            ok: false,
+            error: "تنظیمات اتصال آواتار کامل نیست. کلید و شناسه Persona باید در Secrets محیط آزمایشی ثبت شوند."
+          }, 503, { ...cors, "Cache-Control": "no-store" });
+        }
+ 
+        const body = await request.json().catch(() => null);
+        const attemptId = String(body?.attemptId || "").trim().slice(0, 100);
+        if (!attemptId) {
+          return json({ ok: false, error: "برای شروع آواتار، ابتدا یک آزمون را شروع کنید." }, 400, cors);
+        }
+ 
+        // همان کنترل دسترسی مسیر گفتگوی معلم هوشمند: فقط سفارش پرداخت‌شده یا رایگان.
+        const access = await env.DB.prepare(`
+          SELECT a.id AS attempt_id, o.status AS order_status
+          FROM attempts a
+          JOIN orders o ON o.id = a.order_id
+          WHERE a.id = ?
+          LIMIT 1
+        `).bind(attemptId).first();
+ 
+        if (!access || !["paid", "free"].includes(String(access.order_status || ""))) {
+          return json({ ok: false, error: "دسترسی آواتار برای این آزمون تأیید نشد." }, 403, cors);
+        }
+ 
+        // آواتار نیز باید از همان کلید فعال/غیرفعال پنل معلم پیروی کند.
+        try {
+          const row = await env.DB.prepare(
+            "SELECT config_json FROM ai_teacher_config WHERE id = 1"
+          ).first();
+          const config = row?.config_json ? JSON.parse(row.config_json) : {};
+          if (config?.responseEnabled !== true) {
+            return json({
+              ok: false,
+              code: "AI_TEACHER_DISABLED",
+              error: "معلم هوشمند فعلاً توسط مدیر غیرفعال شده است."
+            }, 403, cors);
+          }
+        } catch (error) {
+          return json({ ok: false, error: "وضعیت معلم هوشمند قابل بررسی نیست." }, 503, cors);
+        }
+ 
+        try {
+          const upstream = await fetch("https://api.anam.ai/v1/auth/session-token", {
+            method: "POST",
+            headers: {
+              "Authorization": `Bearer ${env.ANAM_API_KEY}`,
+              "Content-Type": "application/json"
+            },
+            body: JSON.stringify({
+              personaConfig: {
+                personaId: String(env.ANAM_PERSONA_ID).trim()
+              }
+            })
+          });
+ 
+          const upstreamData = await upstream.json().catch(() => ({}));
+          const sessionToken = String(upstreamData?.sessionToken || "").trim();
+ 
+          if (!upstream.ok || !sessionToken) {
+            console.error("Anam session token request failed:", upstream.status);
+            return json({
+              ok: false,
+              error: "Anam نتوانست نشست آواتار را ایجاد کند. شناسه Persona و انتشار آن را بررسی کنید."
+            }, 502, cors);
+          }
+ 
+          return json({ ok: true, sessionToken }, 200, {
+            ...cors,
+            "Cache-Control": "no-store, no-cache, must-revalidate"
+          });
+        } catch (error) {
+          console.error("Anam session request error:", error?.message || error);
+          return json({ ok: false, error: "ارتباط با سرویس آواتار برقرار نشد." }, 502, cors);
+        }
+      }
+ 
+ 
+      // =========================================================
       // POST /api/student/ai-teacher-chat
       // پاسخ‌گویی معلم هوشمند با اعمال قوانین معلم در سمت سرور
       // =========================================================
