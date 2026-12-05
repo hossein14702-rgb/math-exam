@@ -1,1 +1,25 @@
 
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ثبت‌نام معلم | آزمون‌مث</title>
+<style>
+:root{font-family:Tahoma,Arial,sans-serif;color:#172033;background:#f4f6fb}*{box-sizing:border-box}body{margin:0;padding:24px 14px}.wrap{max-width:620px;margin:20px auto;background:#fff;border:1px solid #e4e8f0;border-radius:18px;padding:24px;box-shadow:0 8px 30px #15254a0c}h1{font-size:22px;margin:0 0 8px}.muted{color:#667085;line-height:1.9;font-size:13px}.field{margin:16px 0}label{display:block;font-size:14px;font-weight:700;margin-bottom:8px}input{width:100%;padding:13px;border:1px solid #cfd6e2;border-radius:10px;font:inherit;background:#fff}input[type=file]{padding:10px}button{width:100%;border:0;border-radius:10px;padding:14px;background:#2457d6;color:#fff;font:inherit;font-weight:700;cursor:pointer}button:disabled{opacity:.55;cursor:wait}.notice{display:none;margin-top:16px;padding:13px;border-radius:10px;line-height:1.8;font-size:14px}.ok{display:block;background:#eaf8ef;color:#176b37}.err{display:block;background:#fff0f0;color:#a12626}.small{font-size:12px;color:#667085}
+</style></head>
+<body><main class="wrap">
+<h1>ثبت‌نام معلم در آزمون‌مث</h1>
+<p class="muted">ثبت‌نام معلمان رایگان است. پس از ارسال اطلاعات و مدارک، درخواست شما توسط مدیریت بررسی می‌شود. تا زمان تأیید، امکان ورود به پنل معلم وجود ندارد.</p>
+<form id="registerForm">
+<div class="field"><label for="full_name">نام و نام خانوادگی</label><input id="full_name" name="full_name" required minlength="3" maxlength="100" autocomplete="name"></div>
+<div class="field"><label for="phone">شماره موبایل</label><input id="phone" name="phone" required inputmode="numeric" pattern="09[0-9]{9}" placeholder="09123456789" autocomplete="tel"></div>
+<div class="field"><label for="email">ایمیل (اختیاری)</label><input id="email" name="email" type="email" maxlength="160" autocomplete="email"></div>
+<div class="field"><label for="password">رمز عبور (حداقل ۱۰ نویسه)</label><input id="password" name="password" type="password" required minlength="10" maxlength="128" autocomplete="new-password"></div>
+<div class="field"><label for="documents">مدارک موردنیاز</label><input id="documents" name="documents" type="file" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png" multiple required><div class="small">حداقل یک و حداکثر پنج فایل؛ PDF، JPG یا PNG؛ حداکثر ۱۰ مگابایت برای هر فایل و ۳۰ مگابایت در مجموع.</div></div>
+<button id="submitBtn" type="submit">ارسال درخواست ثبت‌نام</button>
+</form><div id="notice" class="notice" role="status"></div>
+</main>
+<script>
+const form=document.getElementById('registerForm'),btn=document.getElementById('submitBtn'),notice=document.getElementById('notice');
+form.addEventListener('submit',async e=>{e.preventDefault();notice.className='notice';notice.textContent='';btn.disabled=true;btn.textContent='در حال ارسال...';try{const fd=new FormData(form);const r=await fetch('/api/platform/teacher/register',{method:'POST',body:fd,credentials:'same-origin'});const d=await r.json().catch(()=>({}));if(!r.ok||!d.ok)throw new Error(d.error||'ارسال درخواست ناموفق بود.');notice.className='notice ok';notice.textContent=d.message||'درخواست شما ثبت شد.';form.reset();}catch(err){notice.className='notice err';notice.textContent=err.message||'خطا در ارتباط با سرور.';}finally{btn.disabled=false;btn.textContent='ارسال درخواست ثبت‌نام';}});
+</script></body></html>
