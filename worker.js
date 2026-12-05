@@ -15,84 +15,81 @@ export default {
  
       // =========================================================
       // POST /api/teacher/login
+      // ورود مدیر قدیمی + ورود مستقل معلم‌های تأییدشده
       // =========================================================
       if (
         request.method === "POST" &&
         url.pathname === "/api/teacher/login"
       ) {
         const body = await request.json().catch(() => ({}));
-        const username = String(body.username || "").trim();
+        const username = String(body.username || body.phone || "").trim();
         const password = String(body.password || "");
  
+        let teacher = null;
+        let isLegacyAdmin = false;
+ 
+        // ورود فعلی مدیر حفظ می‌شود تا پنل موجود از کار نیفتد.
         const expectedUser = String(env.TEACHER_USERNAME || "");
         const expectedPass = String(env.TEACHER_PASSWORD || "");
+        if (expectedUser && expectedPass && username === expectedUser && password === expectedPass) {
+          teacher = { id: "legacy_owner", role: "super_admin" };
+          isLegacyAdmin = true;
+        } else {
+          // فقط معلمی که مدارکش تأیید و حسابش فعال شده اجازه ورود دارد.
+          const account = await env.DB.prepare(`
+            SELECT id, role, password_hash
+            FROM platform_teachers
+            WHERE (phone = ? OR email = ?)
+              AND status = 'active'
+              AND application_status = 'approved'
+            LIMIT 1
+          `).bind(username, username).first();
  
-        if (
-          !expectedUser ||
-          !expectedPass ||
-          username !== expectedUser ||
-          password !== expectedPass
-        ) {
+          if (account && account.password_hash && await verifyPlatformPassword(password, account.password_hash)) {
+            teacher = { id: account.id, role: account.role || "teacher" };
+          }
+        }
+ 
+        if (!teacher) {
           return json(
-            {
-              ok: false,
-              error: "نام کاربری یا رمز عبور اشتباه است",
-            },
+            { ok: false, error: "نام کاربری یا رمز عبور اشتباه است، یا حساب هنوز تأیید نشده است." },
             401,
             cors
           );
         }
  
-        const token =
-          crypto.randomUUID() +
-          "-" +
-          crypto.randomUUID() +
-          "-" +
-          crypto.randomUUID();
- 
+        const token = crypto.randomUUID() + "-" + crypto.randomUUID() + "-" + crypto.randomUUID();
         const tokenHash = await hashToken(token);
         const now = new Date();
-        const expiresAt = new Date(
-          now.getTime() + 7 * 24 * 60 * 60 * 1000
-        ).toISOString();
+        const expiresAt = new Date(now.getTime() + 7 * 24 * 60 * 60 * 1000).toISOString();
         const sessionId = crypto.randomUUID();
  
-        await env.DB
-          .prepare(`
-            INSERT INTO teacher_sessions (
-              id,
-              token_hash,
-              expires_at,
-              created_at
-            )
+        if (isLegacyAdmin) {
+          await env.DB.prepare(`
+            INSERT INTO teacher_sessions (id, token_hash, expires_at, created_at)
             VALUES (?, ?, ?, ?)
-          `)
-          .bind(
-            sessionId,
-            tokenHash,
-            expiresAt,
-            now.toISOString()
-          )
-          .run();
+          `).bind(sessionId, tokenHash, expiresAt, now.toISOString()).run();
+        } else {
+          await env.DB.prepare(`
+            INSERT INTO platform_teacher_sessions
+              (id, teacher_id, token_hash, expires_at, created_at)
+            VALUES (?, ?, ?, ?, ?)
+          `).bind(sessionId, teacher.id, tokenHash, expiresAt, now.toISOString()).run();
+        }
  
-        const headers = {
-          ...cors,
-          "Set-Cookie": buildSessionCookie(token, 7 * 24 * 60 * 60),
-        };
- 
-        return new Response(
-          JSON.stringify({
-            ok: true,
-            message: "ورود با موفقیت انجام شد",
-          }),
-          {
-            status: 200,
-            headers: {
-              "Content-Type": "application/json; charset=UTF-8",
-              ...headers,
-            },
-          }
-        );
+        return new Response(JSON.stringify({
+          ok: true,
+          message: "ورود با موفقیت انجام شد",
+          role: teacher.role,
+        }), {
+          status: 200,
+          headers: {
+            "Content-Type": "application/json; charset=UTF-8",
+            ...cors,
+            "Set-Cookie": buildSessionCookie(token, 7 * 24 * 60 * 60),
+            "Cache-Control": "no-store",
+          },
+        });
       }
  
  
@@ -104,53 +101,103 @@ export default {
         url.pathname === "/api/teacher/logout"
       ) {
         const token = getCookie(request, "teacher_session");
- 
         if (token) {
           const tokenHash = await hashToken(token);
-          await env.DB
-            .prepare(`
-              DELETE FROM teacher_sessions
-              WHERE token_hash = ?
-            `)
-            .bind(tokenHash)
-            .run();
+          await env.DB.prepare(`DELETE FROM teacher_sessions WHERE token_hash = ?`).bind(tokenHash).run();
+          await env.DB.prepare(`UPDATE platform_teacher_sessions SET revoked_at = ? WHERE token_hash = ? AND revoked_at IS NULL`)
+            .bind(new Date().toISOString(), tokenHash).run();
         }
  
-        const headers = {
-          ...cors,
-          "Set-Cookie": clearSessionCookie(),
-        };
- 
-        return new Response(
-          JSON.stringify({
-            ok: true,
-            message: "خروج با موفقیت انجام شد",
-          }),
-          {
-            status: 200,
-            headers: {
-              "Content-Type": "application/json; charset=UTF-8",
-              ...headers,
-            },
-          }
-        );
+        return new Response(JSON.stringify({ ok: true, message: "خروج با موفقیت انجام شد" }), {
+          status: 200,
+          headers: {
+            "Content-Type": "application/json; charset=UTF-8",
+            ...cors,
+            "Set-Cookie": clearSessionCookie(),
+            "Cache-Control": "no-store",
+          },
+        });
       }
  
  
       // =========================================================
       // محافظت تمام مسیرهای /api/teacher/*
       // =========================================================
+      let teacherSession = null;
       if (url.pathname.startsWith("/api/teacher/")) {
-        const session = await getValidTeacherSession(request, env);
-        if (!session) {
+        teacherSession = await getValidTeacherSession(request, env);
+        if (!teacherSession) {
           return json(
-            {
-              ok: false,
-              error: "احراز هویت لازم است. لطفاً وارد شوید.",
-            },
+            { ok: false, error: "احراز هویت لازم است. لطفاً وارد شوید." },
             401,
             cors
           );
+        }
+        // مسیرهای فعال برای معلم مستقل. دسترسی هر مسیر با مالکیت آزمون
+        // یا سفارش/پاسخ‌برگ مربوط به همان معلم کنترل می‌شود.
+        const independentlyAllowedExamApis = new Set([
+          "/api/teacher/exams",
+          "/api/teacher/folders",
+          "/api/teacher/questions",
+          "/api/teacher/exam-rules",
+          "/api/teacher/manual-questions",
+          "/api/teacher/exam-settings",
+          "/api/teacher/students",
+          "/api/teacher/attempt",
+          "/api/teacher/feedback",
+          "/api/teacher/confirm-payment",
+          "/api/teacher/student",
+        ]);
+        if (!teacherSession.is_legacy_admin) {
+          if (!independentlyAllowedExamApis.has(url.pathname)) {
+            return json(
+              { ok: false, error: "این بخش هنوز برای حساب‌های مستقل فعال نشده است." },
+              403,
+              cors
+            );
+          }
+ 
+          if (url.pathname !== "/api/teacher/exams") {
+            let requestedExamId = Number(url.searchParams.get("examId") || 0);
+            let ownedExam = null;
+ 
+            if (url.pathname === "/api/teacher/attempt") {
+              const attemptId = String(url.searchParams.get("attemptId") || "").trim();
+              if (!attemptId) return json({ ok:false, error:"attemptId الزامی است." }, 400, cors);
+              ownedExam = await env.DB.prepare(`
+                SELECT e.id
+                FROM attempts a
+                JOIN orders o ON o.id = a.order_id
+                JOIN exams e ON e.id = o.exam_id
+                WHERE a.id = ? AND o.teacher_id = ? AND e.teacher_id = ?
+                LIMIT 1
+              `).bind(attemptId, teacherSession.teacher_id, teacherSession.teacher_id).first();
+            } else if (url.pathname === "/api/teacher/student") {
+              const orderId = String(url.searchParams.get("orderId") || "").trim();
+              if (!orderId) return json({ ok:false, error:"orderId الزامی است." }, 400, cors);
+              ownedExam = await env.DB.prepare(`
+                SELECT e.id
+                FROM orders o JOIN exams e ON e.id = o.exam_id
+                WHERE o.id = ? AND o.teacher_id = ? AND e.teacher_id = ?
+                LIMIT 1
+              `).bind(orderId, teacherSession.teacher_id, teacherSession.teacher_id).first();
+            } else {
+              if (!requestedExamId && request.method !== "GET") {
+                const bodyForOwnership = await request.clone().json().catch(() => null);
+                requestedExamId = Number(bodyForOwnership?.examId || 0);
+              }
+              if (!Number.isInteger(requestedExamId) || requestedExamId <= 0) {
+                return json({ ok:false, error:"شناسه آزمون معتبر ارسال نشده است." }, 400, cors);
+              }
+              ownedExam = await env.DB.prepare(
+                "SELECT id FROM exams WHERE id = ? AND teacher_id = ? LIMIT 1"
+              ).bind(requestedExamId, teacherSession.teacher_id).first();
+            }
+ 
+            if (!ownedExam) {
+              return json({ ok:false, error:"آزمون، سفارش یا پاسخ‌برگ پیدا نشد یا دسترسی به آن مجاز نیست." }, 404, cors);
+            }
+          }
         }
       }
  
@@ -992,14 +1039,25 @@ export default {
       // GET /api/teacher/exams | POST /api/teacher/exams
       // =========================================================
       if (url.pathname === "/api/teacher/exams" && request.method === "GET") {
-        const result = await env.DB.prepare(`
-          SELECT e.id, e.title, e.price, e.duration_seconds, e.active,
-                 COUNT(DISTINCT q.id) AS question_count
-          FROM exams e
-          LEFT JOIN questions q ON q.exam_id = e.id
-          GROUP BY e.id, e.title, e.price, e.duration_seconds, e.active
-          ORDER BY e.id
-        `).all();
+        const examsQuery = teacherSession?.is_legacy_admin
+          ? env.DB.prepare(`
+              SELECT e.id, e.title, e.price, e.duration_seconds, e.active,
+                     COUNT(DISTINCT q.id) AS question_count
+              FROM exams e
+              LEFT JOIN questions q ON q.exam_id = e.id
+              GROUP BY e.id, e.title, e.price, e.duration_seconds, e.active
+              ORDER BY e.id
+            `)
+          : env.DB.prepare(`
+              SELECT e.id, e.title, e.price, e.duration_seconds, e.active,
+                     COUNT(DISTINCT q.id) AS question_count
+              FROM exams e
+              LEFT JOIN questions q ON q.exam_id = e.id
+              WHERE e.teacher_id = ?
+              GROUP BY e.id, e.title, e.price, e.duration_seconds, e.active
+              ORDER BY e.id
+            `).bind(teacherSession.teacher_id);
+        const result = await examsQuery.all();
         return json({ ok: true, exams: (result.results || []).map(row => ({
           id: Number(row.id), title: row.title, price: Number(row.price || 0),
           durationSeconds: Number(row.duration_seconds || 1800),
@@ -1018,18 +1076,26 @@ export default {
           if (!title || title.length > 180) return json({ ok:false, error:"عنوان آزمون الزامی است و حداکثر ۱۸۰ نویسه باشد" }, 400, cors);
           if (!Number.isSafeInteger(price) || price < 0) return json({ ok:false, error:"قیمت آزمون باید عدد صحیح و صفر یا بیشتر باشد" }, 400, cors);
           if (!Number.isInteger(duration) || duration < 60 || duration > 86400) return json({ ok:false, error:"مدت آزمون باید بین ۶۰ ثانیه تا ۲۴ ساعت باشد" }, 400, cors);
-          const result = await env.DB.prepare(`INSERT INTO exams (title, price, duration_seconds, active) VALUES (?, ?, ?, 1)`).bind(title, price, duration).run();
+          const result = teacherSession?.is_legacy_admin
+            ? await env.DB.prepare(`INSERT INTO exams (title, price, duration_seconds, active) VALUES (?, ?, ?, 1)`).bind(title, price, duration).run()
+            : await env.DB.prepare(`INSERT INTO exams (title, price, duration_seconds, active, teacher_id) VALUES (?, ?, ?, 1, ?)`).bind(title, price, duration, teacherSession.teacher_id).run();
           const exam = await env.DB.prepare(`SELECT id,title,price,duration_seconds,active FROM exams WHERE id = ?`).bind(result.meta.last_row_id).first();
           return json({ ok:true, message:"آزمون جدید ایجاد شد", exam }, 201, cors);
         }
         if (action === "update" || action === "toggle") {
           const examId = Number(body.examId);
           if (!Number.isInteger(examId) || examId <= 0) return json({ ok:false, error:"شناسه آزمون نامعتبر است" }, 400, cors);
-          const current = await env.DB.prepare(`SELECT id FROM exams WHERE id = ?`).bind(examId).first();
+          const current = teacherSession?.is_legacy_admin
+            ? await env.DB.prepare(`SELECT id FROM exams WHERE id = ?`).bind(examId).first()
+            : await env.DB.prepare(`SELECT id FROM exams WHERE id = ? AND teacher_id = ?`).bind(examId, teacherSession.teacher_id).first();
           if (!current) return json({ ok:false, error:"آزمون پیدا نشد" }, 404, cors);
           if (action === "toggle") {
             const active = body.active === true || body.active === 1 || body.active === "1" ? 1 : 0;
-            await env.DB.prepare(`UPDATE exams SET active = ? WHERE id = ?`).bind(active, examId).run();
+            if (teacherSession?.is_legacy_admin) {
+              await env.DB.prepare(`UPDATE exams SET active = ? WHERE id = ?`).bind(active, examId).run();
+            } else {
+              await env.DB.prepare(`UPDATE exams SET active = ? WHERE id = ? AND teacher_id = ?`).bind(active, examId, teacherSession.teacher_id).run();
+            }
           } else {
             const title = String(body.title || "").trim();
             const price = Number(body.price);
@@ -1037,7 +1103,11 @@ export default {
             if (!title || title.length > 180 || !Number.isSafeInteger(price) || price < 0 || !Number.isInteger(duration) || duration < 60 || duration > 86400) {
               return json({ ok:false, error:"عنوان، قیمت یا مدت آزمون معتبر نیست" }, 400, cors);
             }
-            await env.DB.prepare(`UPDATE exams SET title = ?, price = ?, duration_seconds = ? WHERE id = ?`).bind(title, price, duration, examId).run();
+            if (teacherSession?.is_legacy_admin) {
+              await env.DB.prepare(`UPDATE exams SET title = ?, price = ?, duration_seconds = ? WHERE id = ?`).bind(title, price, duration, examId).run();
+            } else {
+              await env.DB.prepare(`UPDATE exams SET title = ?, price = ?, duration_seconds = ? WHERE id = ? AND teacher_id = ?`).bind(title, price, duration, examId, teacherSession.teacher_id).run();
+            }
           }
           return json({ ok:true, message:"اطلاعات آزمون ذخیره شد" }, 200, cors);
         }
@@ -1045,7 +1115,9 @@ export default {
           const examId = Number(body.examId);
           if (!Number.isInteger(examId) || examId <= 0) return json({ ok:false, error:"شناسه آزمون نامعتبر است" }, 400, cors);
           if (examId === 1) return json({ ok:false, error:"آزمون شماره ۱ قابل حذف نیست؛ در صورت نیاز آن را غیرفعال کنید." }, 400, cors);
-          const current = await env.DB.prepare(`SELECT id FROM exams WHERE id = ?`).bind(examId).first();
+          const current = teacherSession?.is_legacy_admin
+            ? await env.DB.prepare(`SELECT id FROM exams WHERE id = ?`).bind(examId).first()
+            : await env.DB.prepare(`SELECT id FROM exams WHERE id = ? AND teacher_id = ?`).bind(examId, teacherSession.teacher_id).first();
           if (!current) return json({ ok:false, error:"آزمون پیدا نشد" }, 404, cors);
           const orderCount = await env.DB.prepare(`SELECT COUNT(*) AS count FROM orders WHERE exam_id = ?`).bind(examId).first();
           const attemptCount = await env.DB.prepare(`
@@ -2392,11 +2464,12 @@ export default {
             .prepare(`
               UPDATE questions
               SET active = ?
-              WHERE id = ?
+              WHERE id = ? AND exam_id = ?
             `)
             .bind(
               active,
-              questionId
+              questionId,
+              examId
             )
             .run();
  
@@ -2442,9 +2515,9 @@ export default {
               .prepare(`
                 SELECT id
                 FROM questions
-                WHERE id = ?
+                WHERE id = ? AND exam_id = ?
               `)
-              .bind(questionId)
+              .bind(questionId, examId)
               .first();
  
           if (!exists) {
@@ -2498,11 +2571,12 @@ export default {
             .prepare(`
               UPDATE questions
               SET folder_id = ?
-              WHERE id = ?
+              WHERE id = ? AND exam_id = ?
             `)
             .bind(
               folderId,
-              questionId
+              questionId,
+              examId
             )
             .run();
  
@@ -2546,9 +2620,9 @@ export default {
               .prepare(`
                 SELECT id
                 FROM questions
-                WHERE id = ?
+                WHERE id = ? AND exam_id = ?
               `)
-              .bind(questionId)
+              .bind(questionId, examId)
               .first();
  
           if (!exists) {
@@ -2595,9 +2669,9 @@ export default {
               await env.DB
                 .prepare(`
                   DELETE FROM questions
-                  WHERE id = ?
+                  WHERE id = ? AND exam_id = ?
                 `)
-                .bind(questionId)
+                .bind(questionId, examId)
                 .run();
  
             const changes =
@@ -3452,6 +3526,7 @@ export default {
             .prepare(`
               SELECT
                 id,
+                teacher_id,
                 price,
                 active,
                 discount_enabled,
@@ -3529,9 +3604,9 @@ export default {
         if (isFreeExam) {
           await env.DB.prepare(`
             INSERT INTO orders (
-              id, exam_id, name, phone, school_name, grade, academic_track, amount, status, created_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, 0, 'free', ?)
-          `).bind(orderId, examId, name, phone, schoolName, grade, academicTrack, createdAt).run();
+              id, exam_id, teacher_id, name, phone, school_name, grade, academic_track, amount, status, created_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, 'free', ?)
+          `).bind(orderId, examId, exam.teacher_id || "legacy_owner", name, phone, schoolName, grade, academicTrack, createdAt).run();
  
           return json({
             ok: true,
@@ -3563,6 +3638,7 @@ export default {
               INSERT INTO orders (
                 id,
                 exam_id,
+                teacher_id,
                 name,
                 phone,
                 school_name,
@@ -3573,11 +3649,12 @@ export default {
                 created_at,
                 paid_at
               )
-              VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'paid', ?, ?)
+              VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'paid', ?, ?)
             `)
             .bind(
               orderId,
               examId,
+              exam.teacher_id || "legacy_owner",
               name,
               phone,
               schoolName,
@@ -3625,6 +3702,7 @@ export default {
             INSERT INTO orders (
               id,
               exam_id,
+              teacher_id,
               name,
               phone,
               school_name,
@@ -3634,11 +3712,12 @@ export default {
               status,
               created_at
             )
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?)
           `)
           .bind(
             orderId,
             examId,
+            exam.teacher_id || "legacy_owner",
             name,
             phone,
             schoolName,
@@ -5087,18 +5166,19 @@ export default {
       if (request.method === "GET" && url.pathname === "/api/teacher/feedback") {
         const examId = Number(url.searchParams.get("examId") || 1);
         if (!Number.isInteger(examId) || examId <= 0) return json({ ok:false, error:"شناسه آزمون نامعتبر است." }, 400, cors);
-        const grouped = await env.DB.prepare(`SELECT rating, COUNT(*) AS count FROM exam_feedback WHERE exam_id = ? GROUP BY rating`).bind(examId).all();
+        const grouped = await env.DB.prepare(`SELECT f.rating, COUNT(*) AS count FROM exam_feedback f JOIN orders o ON o.id = f.order_id WHERE f.exam_id = ? AND (? = 1 OR o.teacher_id = ?) GROUP BY f.rating`).bind(examId, teacherSession?.is_legacy_admin ? 1 : 0, teacherSession?.teacher_id || "legacy_owner").all();
         const distribution = [1,2,3,4,5].map(rating => {
           const row = (grouped.results || []).find(item => Number(item.rating) === rating);
           return { rating, count:Number(row?.count || 0) };
         });
-        const summary = await env.DB.prepare(`SELECT COUNT(*) AS total, AVG(rating) AS average FROM exam_feedback WHERE exam_id = ?`).bind(examId).first();
+        const summary = await env.DB.prepare(`SELECT COUNT(*) AS total, AVG(f.rating) AS average FROM exam_feedback f JOIN orders o ON o.id = f.order_id WHERE f.exam_id = ? AND (? = 1 OR o.teacher_id = ?)`).bind(examId, teacherSession?.is_legacy_admin ? 1 : 0, teacherSession?.teacher_id || "legacy_owner").first();
         const comments = await env.DB.prepare(`
           SELECT f.rating, f.comment, f.created_at, o.name
           FROM exam_feedback f LEFT JOIN orders o ON o.id = f.order_id
           WHERE f.exam_id = ? AND TRIM(COALESCE(f.comment, '')) <> ''
+            AND (? = 1 OR o.teacher_id = ?)
           ORDER BY f.created_at DESC LIMIT 200
-        `).bind(examId).all();
+        `).bind(examId, teacherSession?.is_legacy_admin ? 1 : 0, teacherSession?.teacher_id || "legacy_owner").all();
         return json({ ok:true, examId, total:Number(summary?.total || 0), average:Number(summary?.average || 0), distribution,
           comments:(comments.results || []).map(row => ({ rating:Number(row.rating), comment:row.comment || "", createdAt:row.created_at || null, name:row.name || "دانش‌آموز" }))
         }, 200, cors);
@@ -5170,10 +5250,11 @@ export default {
                 )
  
               WHERE o.exam_id = ?
+                AND (? = 1 OR o.teacher_id = ?)
  
               ORDER BY o.created_at DESC
             `)
-            .bind(examId)
+            .bind(examId, teacherSession?.is_legacy_admin ? 1 : 0, teacherSession?.teacher_id || "legacy_owner")
             .all();
  
         const students =
@@ -5335,8 +5416,9 @@ export default {
                 ON o.id = a.order_id
  
               WHERE a.id = ?
+                AND (? = 1 OR o.teacher_id = ?)
             `)
-            .bind(attemptId)
+            .bind(attemptId, teacherSession?.is_legacy_admin ? 1 : 0, teacherSession?.teacher_id || "legacy_owner")
             .first();
  
         if (!data) {
@@ -5566,9 +5648,9 @@ export default {
               status,
               paid_at
             FROM orders
-            WHERE id = ?
+            WHERE id = ? AND (? = 1 OR teacher_id = ?)
           `)
-          .bind(orderId)
+          .bind(orderId, teacherSession?.is_legacy_admin ? 1 : 0, teacherSession?.teacher_id || "legacy_owner")
           .first();
  
         if (!order) {
@@ -5623,9 +5705,9 @@ export default {
             SET
               status = 'paid',
               paid_at = COALESCE(paid_at, ?)
-            WHERE id = ?
+            WHERE id = ? AND (? = 1 OR teacher_id = ?)
           `)
-          .bind(paidAt, orderId)
+          .bind(paidAt, orderId, teacherSession?.is_legacy_admin ? 1 : 0, teacherSession?.teacher_id || "legacy_owner")
           .run();
  
         const updated = await env.DB
@@ -5699,9 +5781,9 @@ export default {
                 name,
                 phone
               FROM orders
-              WHERE id = ?
+              WHERE id = ? AND (? = 1 OR teacher_id = ?)
             `)
-            .bind(orderId)
+            .bind(orderId, teacherSession?.is_legacy_admin ? 1 : 0, teacherSession?.teacher_id || "legacy_owner")
             .first();
  
         if (!order) {
@@ -5870,9 +5952,9 @@ export default {
             .prepare(`
               SELECT COUNT(*) AS count
               FROM orders
-              WHERE exam_id = ?
+              WHERE exam_id = ? AND (? = 1 OR teacher_id = ?)
             `)
-            .bind(examId)
+            .bind(examId, teacherSession?.is_legacy_admin ? 1 : 0, teacherSession?.teacher_id || "legacy_owner")
             .first();
  
         const attemptCount =
@@ -6109,6 +6191,50 @@ function clearSessionCookie() {
   return `teacher_session=; HttpOnly; Secure; SameSite=None; Path=/; Max-Age=0`;
 }
  
+// قالب ذخیره رمز: pbkdf2$210000$<salt-hex>$<derived-key-hex>
+// برای ثبت‌نام آینده از createPlatformPasswordHash استفاده می‌شود.
+async function createPlatformPasswordHash(password) {
+  const iterations = 210000;
+  const salt = crypto.getRandomValues(new Uint8Array(16));
+  const keyMaterial = await crypto.subtle.importKey(
+    "raw", new TextEncoder().encode(String(password)), "PBKDF2", false, ["deriveBits"]
+  );
+  const bits = await crypto.subtle.deriveBits(
+    { name: "PBKDF2", salt, iterations, hash: "SHA-256" }, keyMaterial, 256
+  );
+  const toHex = bytes => Array.from(new Uint8Array(bytes), b => b.toString(16).padStart(2, "0")).join("");
+  return `pbkdf2$${iterations}$${toHex(salt)}$${toHex(bits)}`;
+}
+ 
+async function verifyPlatformPassword(password, storedHash) {
+  try {
+    const parts = String(storedHash || "").split("$");
+    if (parts.length !== 4 || parts[0] !== "pbkdf2") return false;
+    const iterations = Number(parts[1]);
+    if (!Number.isInteger(iterations) || iterations < 100000 || iterations > 600000) return false;
+    const fromHex = value => {
+      if (!/^[0-9a-f]+$/i.test(value) || value.length % 2) throw new Error("invalid hex");
+      const out = new Uint8Array(value.length / 2);
+      for (let i = 0; i < out.length; i++) out[i] = parseInt(value.slice(i * 2, i * 2 + 2), 16);
+      return out;
+    };
+    const salt = fromHex(parts[2]);
+    const expected = fromHex(parts[3]);
+    if (salt.length !== 16 || expected.length !== 32) return false;
+    const keyMaterial = await crypto.subtle.importKey(
+      "raw", new TextEncoder().encode(String(password)), "PBKDF2", false, ["deriveBits"]
+    );
+    const bits = new Uint8Array(await crypto.subtle.deriveBits(
+      { name: "PBKDF2", salt, iterations, hash: "SHA-256" }, keyMaterial, 256
+    ));
+    let diff = bits.length ^ expected.length;
+    for (let i = 0; i < bits.length; i++) diff |= bits[i] ^ expected[i];
+    return diff === 0;
+  } catch (_) {
+    return false;
+  }
+}
+ 
 async function getValidTeacherSession(request, env) {
   const token = getCookie(request, "teacher_session");
   if (!token) return null;
@@ -6116,18 +6242,46 @@ async function getValidTeacherSession(request, env) {
   const tokenHash = await hashToken(token);
   const now = new Date().toISOString();
  
-  const session = await env.DB
-    .prepare(`
-      SELECT id, expires_at
-      FROM teacher_sessions
-      WHERE token_hash = ?
-        AND expires_at > ?
-      LIMIT 1
-    `)
-    .bind(tokenHash, now)
-    .first();
+  // نشست‌های معلم‌های مستقل
+  const platformSession = await env.DB.prepare(`
+    SELECT s.id, s.teacher_id, s.expires_at, t.role, t.status, t.application_status
+    FROM platform_teacher_sessions s
+    INNER JOIN platform_teachers t ON t.id = s.teacher_id
+    WHERE s.token_hash = ?
+      AND s.expires_at > ?
+      AND s.revoked_at IS NULL
+      AND t.status = 'active'
+      AND t.application_status = 'approved'
+    LIMIT 1
+  `).bind(tokenHash, now).first();
  
-  return session || null;
+  if (platformSession) {
+    return {
+      id: platformSession.id,
+      teacher_id: platformSession.teacher_id,
+      role: platformSession.role || "teacher",
+      is_legacy_admin: false,
+    };
+  }
+ 
+  // نشست مدیر قدیمی تا زمان انتقال کامل پنل حفظ می‌شود.
+  const legacySession = await env.DB.prepare(`
+    SELECT id, expires_at
+    FROM teacher_sessions
+    WHERE token_hash = ? AND expires_at > ?
+    LIMIT 1
+  `).bind(tokenHash, now).first();
+ 
+  if (legacySession) {
+    return {
+      id: legacySession.id,
+      teacher_id: "legacy_owner",
+      role: "super_admin",
+      is_legacy_admin: true,
+    };
+  }
+ 
+  return null;
 }
  
  
