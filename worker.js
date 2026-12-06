@@ -14,6 +14,139 @@ export default {
     try {
  
       // =========================================================
+      // POST /api/teacher/register - ثبت نام رایگان معلم مستقل
+      // =========================================================
+      if (request.method === "POST" && url.pathname === "/api/teacher/register") {
+        const body = await request.json().catch(() => ({}));
+        const fullName = String(body.fullName || "").trim();
+        const phone = String(body.phone || "").replace(/[\s()-]/g, "");
+        const email = String(body.email || "").trim().toLowerCase() || null;
+        const password = String(body.password || "");
+        if (fullName.length < 3 || fullName.length > 120) return json({ok:false,error:"نام و نام خانوادگی معتبر وارد کنید."},400,cors);
+        if (!/^\+?[0-9]{10,15}$/.test(phone)) return json({ok:false,error:"شماره موبایل معتبر وارد کنید."},400,cors);
+        if (password.length < 10 || password.length > 128) return json({ok:false,error:"رمز عبور باید حداقل ۱۰ نویسه باشد."},400,cors);
+        if (email && (email.length > 190 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))) return json({ok:false,error:"ایمیل معتبر نیست."},400,cors);
+        const existing = await env.DB.prepare("SELECT id FROM platform_teachers WHERE phone = ? OR (? IS NOT NULL AND email = ?) LIMIT 1").bind(phone,email,email).first();
+        if (existing) return json({ok:false,error:"با این شماره موبایل یا ایمیل قبلاً حسابی ثبت شده است."},409,cors);
+        const teacherId = crypto.randomUUID();
+        const now = new Date().toISOString();
+        const passwordHash = await createPlatformPasswordHash(password);
+        await env.DB.prepare(`
+          INSERT INTO platform_teachers
+            (id, full_name, phone, email, password_hash, role, status, application_status, created_at, updated_at, application_submitted_at)
+          VALUES (?, ?, ?, ?, ?, 'teacher', 'pending', 'pending', ?, ?, ?)
+        `).bind(teacherId,fullName,phone,email,passwordHash,now,now,now).run();
+        const token = crypto.randomUUID()+"-"+crypto.randomUUID()+"-"+crypto.randomUUID();
+        const tokenHash = await hashToken(token);
+        const expiresAt = new Date(Date.now()+7*24*60*60*1000).toISOString();
+        await env.DB.prepare(`INSERT INTO platform_teacher_sessions (id, teacher_id, token_hash, expires_at, created_at) VALUES (?, ?, ?, ?, ?)`)
+          .bind(crypto.randomUUID(),teacherId,tokenHash,expiresAt,now).run();
+        return new Response(JSON.stringify({ok:true,teacherId,message:"درخواست ثبت شد. ابتدا مدارک را بارگذاری کنید؛ پس از بررسی مدیر، حساب فعال می‌شود."}),{
+          status:201,headers:{"Content-Type":"application/json; charset=UTF-8",...cors,"Set-Cookie":buildSessionCookie(token,7*24*60*60),"Cache-Control":"no-store"}
+        });
+      }
+ 
+      // =========================================================
+      // POST /api/teacher/application-documents - بارگذاری مدارک معلم در VPS خصوصی
+      // =========================================================
+      if (request.method === "POST" && url.pathname === "/api/teacher/application-documents") {
+        const token = getCookie(request,"teacher_session");
+        if (!token) return json({ok:false,error:"ابتدا ثبت‌نام کنید."},401,cors);
+        const tokenHash = await hashToken(token);
+        const pending = await env.DB.prepare(`
+          SELECT s.id AS session_id, t.id AS teacher_id
+          FROM platform_teacher_sessions s JOIN platform_teachers t ON t.id=s.teacher_id
+          WHERE s.token_hash=? AND s.expires_at>? AND s.revoked_at IS NULL
+            AND t.status='pending' AND t.application_status='pending' LIMIT 1
+        `).bind(tokenHash,new Date().toISOString()).first();
+        if (!pending) return json({ok:false,error:"درخواست در وضعیت بارگذاری مدارک نیست یا نشست معتبر نیست."},403,cors);
+        const form = await request.formData();
+        const file = form.get("file");
+        const documentType = String(form.get("documentType") || "identity").trim();
+        const allowedTypes = new Set(["identity","teaching_certificate","education_certificate","other"]);
+        if (!allowedTypes.has(documentType)) return json({ok:false,error:"نوع مدرک معتبر نیست."},400,cors);
+        if (!file || typeof file.arrayBuffer !== "function") return json({ok:false,error:"فایل مدرک ارسال نشده است."},400,cors);
+        const allowedMime = new Set(["application/pdf","image/jpeg","image/png"]);
+        if (!allowedMime.has(file.type) || file.size < 1 || file.size > 8*1024*1024) return json({ok:false,error:"فقط PDF، JPG یا PNG تا حجم ۸ مگابایت مجاز است."},400,cors);
+        const docsBase = String(env.TEACHER_DOCS_BASE_URL || "").replace(/\/$/,"");
+        const docsSecret = String(env.TEACHER_DOCS_SECRET || "");
+        if (!docsBase || !docsSecret) return json({ok:false,error:"ذخیره‌ساز خصوصی مدارک هنوز به Worker متصل نشده است."},503,cors);
+        const upload = await fetch(docsBase+"/upload",{
+          method:"POST",
+          headers:{"Authorization":"Bearer "+docsSecret,"X-Teacher-Id":pending.teacher_id,"X-Document-Type":documentType,"X-Original-Filename":encodeURIComponent(String(file.name||"document").slice(0,180)),"X-Content-Type":file.type},
+          body:await file.arrayBuffer()
+        });
+        const uploaded = await upload.json().catch(()=>({}));
+        if (!upload.ok || !uploaded.fileKey) return json({ok:false,error:"ذخیره فایل در سرور خصوصی ناموفق بود."},502,cors);
+        const docId = crypto.randomUUID();
+        const now = new Date().toISOString();
+        try {
+          await env.DB.prepare(`INSERT INTO teacher_documents (id,teacher_id,document_type,file_key,original_filename,mime_type,file_size,verification_status,uploaded_at) VALUES (?,?,?,?,?,?,?,?,?)`)
+            .bind(docId,pending.teacher_id,documentType,uploaded.fileKey,String(file.name||"document").slice(0,180),file.type,file.size,"pending",now).run();
+        } catch (e) {
+          await fetch(docsBase+"/file/"+encodeURIComponent(uploaded.fileKey),{method:"DELETE",headers:{"Authorization":"Bearer "+docsSecret}}).catch(()=>{});
+          throw e;
+        }
+        return json({ok:true,documentId:docId,message:"مدرک با موفقیت و به‌صورت خصوصی ذخیره شد."},201,cors);
+      }
+ 
+      // =========================================================
+      // GET/POST /api/admin/teacher-applications - فقط مدیر قدیمی
+      // =========================================================
+      if (url.pathname === "/api/admin/teacher-applications" && request.method === "GET") {
+        const admin = await getValidTeacherSession(request,env);
+        if (!admin || !admin.is_legacy_admin) return json({ok:false,error:"دسترسی مدیر لازم است."},403,cors);
+        const status = String(url.searchParams.get("status")||"pending");
+        const rows = await env.DB.prepare(`
+          SELECT t.id,t.full_name,t.phone,t.email,t.status,t.application_status,t.application_submitted_at,t.created_at,t.rejection_reason,
+            (SELECT COUNT(*) FROM teacher_documents d WHERE d.teacher_id=t.id) AS document_count
+          FROM platform_teachers t WHERE t.application_status=? ORDER BY t.application_submitted_at DESC LIMIT 100
+        `).bind(status).all();
+        const docs = await env.DB.prepare(`SELECT id,teacher_id,document_type,original_filename,mime_type,file_size,verification_status,uploaded_at FROM teacher_documents WHERE teacher_id IN (SELECT id FROM platform_teachers WHERE application_status=?) ORDER BY uploaded_at DESC`).bind(status).all();
+        return json({ok:true,applications:rows.results||[],documents:docs.results||[]},200,{...cors,"Cache-Control":"no-store"});
+      }
+ 
+      if (url.pathname === "/api/admin/teacher-applications/review" && request.method === "POST") {
+        const admin = await getValidTeacherSession(request,env);
+        if (!admin || !admin.is_legacy_admin) return json({ok:false,error:"دسترسی مدیر لازم است."},403,cors);
+        const body = await request.json().catch(()=>({}));
+        const teacherId = String(body.teacherId||"").trim();
+        const decision = String(body.decision||"");
+        const note = String(body.note||"").trim().slice(0,1000);
+        if (!teacherId || !["approved","rejected"].includes(decision)) return json({ok:false,error:"اطلاعات بررسی معتبر نیست."},400,cors);
+        const teacher = await env.DB.prepare("SELECT id FROM platform_teachers WHERE id=? AND application_status='pending' LIMIT 1").bind(teacherId).first();
+        if (!teacher) return json({ok:false,error:"درخواست در انتظار بررسی پیدا نشد."},404,cors);
+        const now = new Date().toISOString();
+        const status = decision === "approved" ? "active" : "rejected";
+        await env.DB.prepare(`UPDATE platform_teachers SET application_status=?,status=?,approved_at=?,rejection_reason=?,updated_at=? WHERE id=?`)
+          .bind(decision,status,decision==="approved"?now:null,decision==="rejected"?(note||"درخواست تأیید نشد."):null,now,teacherId).run();
+        await env.DB.prepare(`UPDATE teacher_documents SET verification_status=?,reviewed_at=?,reviewer_note=? WHERE teacher_id=? AND verification_status='pending'`)
+          .bind(decision,now,note||null,teacherId).run();
+        if (decision === "rejected") {
+          await env.DB.prepare("UPDATE platform_teacher_sessions SET revoked_at=? WHERE teacher_id=? AND revoked_at IS NULL").bind(now,teacherId).run();
+        }
+        return json({ok:true,message:decision==="approved"?"حساب معلم فعال شد.":"درخواست رد شد."},200,cors);
+      }
+ 
+      // دریافت مدرک فقط توسط مدیر؛ فایل هرگز URL عمومی ندارد.
+      if (url.pathname === "/api/admin/teacher-document" && request.method === "GET") {
+        const admin = await getValidTeacherSession(request,env);
+        if (!admin || !admin.is_legacy_admin) return json({ok:false,error:"دسترسی مدیر لازم است."},403,cors);
+        const docId = String(url.searchParams.get("id")||"");
+        const doc = await env.DB.prepare("SELECT file_key,original_filename,mime_type FROM teacher_documents WHERE id=? LIMIT 1").bind(docId).first();
+        if (!doc) return json({ok:false,error:"مدرک پیدا نشد."},404,cors);
+        const docsBase=String(env.TEACHER_DOCS_BASE_URL||"").replace(/\/$/,"");
+        const docsSecret=String(env.TEACHER_DOCS_SECRET||"");
+        if(!docsBase||!docsSecret) return json({ok:false,error:"ذخیره‌ساز خصوصی تنظیم نشده است."},503,cors);
+        const response=await fetch(docsBase+"/file/"+encodeURIComponent(doc.file_key),{headers:{"Authorization":"Bearer "+docsSecret}});
+        if(!response.ok) return json({ok:false,error:"دریافت مدرک از سرور ناموفق بود."},502,cors);
+        const headers=new Headers(cors); headers.set("Content-Type",doc.mime_type||"application/octet-stream");
+        headers.set("Content-Disposition","attachment; filename*=UTF-8''"+encodeURIComponent(doc.original_filename||"teacher-document"));
+        headers.set("Cache-Control","private, no-store");
+        return new Response(response.body,{status:200,headers});
+      }
+ 
+      // =========================================================
       // POST /api/teacher/login
       // ورود مدیر قدیمی + ورود مستقل معلم‌های تأییدشده
       // =========================================================
