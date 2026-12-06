@@ -23,7 +23,7 @@ export default {
         const phone = normalizePhone(body.phone || "");
         const email = String(body.email || "").trim().toLowerCase().slice(0,200);
         const password = String(body.password || "");
-        if (fullName.length < 3 || !/^09\\d{9}$/.test(phone) || password.length < 10) {
+        if (fullName.length < 3 || !/^09\d{9}$/.test(phone) || password.length < 10) {
           return json({ok:false,error:"نام، شماره موبایل معتبر و رمز حداقل ۱۰ کاراکتری لازم است."},400,cors);
         }
         const exists = await env.DB.prepare(`SELECT id FROM platform_teachers WHERE phone=? OR (? <> '' AND email=?) LIMIT 1`).bind(phone,email,email).first();
@@ -50,7 +50,7 @@ export default {
         const allowed = new Set(["application/pdf","image/jpeg","image/png"]);
         if (!allowed.has(file.type)) return json({ok:false,error:"فقط PDF، JPG و PNG پذیرفته می‌شود."},400,cors);
         const fd = new FormData(); fd.set("file",file,file.name);
-        const upload = await fetch(String(env.TEACHER_DOCS_BASE_URL).replace(/\\/+$/,'')+"/upload",{method:"POST",headers:{Authorization:"Bearer "+String(env.TEACHER_DOCS_SECRET)},body:fd});
+        const upload = await fetch(String(env.TEACHER_DOCS_BASE_URL).replace(/\/+$/,'')+"/upload",{method:"POST",headers:{Authorization:"Bearer "+String(env.TEACHER_DOCS_SECRET)},body:fd});
         const uploaded = await upload.json().catch(()=>({}));
         if (!upload.ok || !uploaded.fileKey) return json({ok:false,error:uploaded.error || "ذخیره امن مدرک ناموفق بود."},502,cors);
         const submittedAt = new Date().toISOString();
@@ -89,7 +89,7 @@ export default {
           const docId=String(url.searchParams.get("id")||"");
           const doc=await env.DB.prepare(`SELECT file_key,mime_type,original_filename FROM teacher_documents WHERE id=?`).bind(docId).first();
           if(!doc) return json({ok:false,error:"مدرک پیدا نشد."},404,cors);
-          const response=await fetch(String(env.TEACHER_DOCS_BASE_URL).replace(/\\/+$/,'')+"/file/"+encodeURIComponent(doc.file_key),{headers:{Authorization:"Bearer "+String(env.TEACHER_DOCS_SECRET)}});
+          const response=await fetch(String(env.TEACHER_DOCS_BASE_URL).replace(/\/+$/,'')+"/file/"+encodeURIComponent(doc.file_key),{headers:{Authorization:"Bearer "+String(env.TEACHER_DOCS_SECRET)}});
           if(!response.ok) return json({ok:false,error:"دریافت مدرک ناموفق بود."},502,cors);
           const headers=new Headers(cors); headers.set("Content-Type",doc.mime_type||"application/octet-stream"); headers.set("Content-Disposition",`attachment; filename*=UTF-8''${encodeURIComponent(doc.original_filename||'document')}`); headers.set("Cache-Control","no-store");
           return new Response(await response.arrayBuffer(),{status:200,headers});
