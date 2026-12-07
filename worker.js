@@ -6294,7 +6294,7 @@ async function verifyPlatformPassword(password, storedHash) {
     const parts = String(storedHash || "").split("$");
     if (parts.length !== 4 || parts[0] !== "pbkdf2") return false;
     const iterations = Number(parts[1]);
-    if (!Number.isInteger(iterations) || iterations < 100000 || iterations > ‌100000) return false;
+        if (!Number.isInteger(iterations) || iterations < 100000 || iterations > 100000) return false;
     const fromHex = value => {
       if (!/^[0-9a-f]+$/i.test(value) || value.length % 2) throw new Error("invalid hex");
       const out = new Uint8Array(value.length / 2);
