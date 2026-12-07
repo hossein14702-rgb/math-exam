@@ -6274,10 +6274,10 @@ function clearSessionCookie() {
   return `teacher_session=; HttpOnly; Secure; SameSite=None; Path=/; Max-Age=0`;
 }
  
-// قالب ذخیره رمز: pbkdf2$210000$<salt-hex>$<derived-key-hex>
+// قالب ذخیره رمز: pbkdf2$100000$<salt-hex>$<derived-key-hex>
 // برای ثبت‌نام آینده از createPlatformPasswordHash استفاده می‌شود.
 async function createPlatformPasswordHash(password) {
-  const iterations = 210000;
+  const iterations = 100000;
   const salt = crypto.getRandomValues(new Uint8Array(16));
   const keyMaterial = await crypto.subtle.importKey(
     "raw", new TextEncoder().encode(String(password)), "PBKDF2", false, ["deriveBits"]
@@ -6294,7 +6294,7 @@ async function verifyPlatformPassword(password, storedHash) {
     const parts = String(storedHash || "").split("$");
     if (parts.length !== 4 || parts[0] !== "pbkdf2") return false;
     const iterations = Number(parts[1]);
-    if (!Number.isInteger(iterations) || iterations < 100000 || iterations > 600000) return false;
+    if (!Number.isInteger(iterations) || iterations < 100000 || iterations > ‌100000) return false;
     const fromHex = value => {
       if (!/^[0-9a-f]+$/i.test(value) || value.length % 2) throw new Error("invalid hex");
       const out = new Uint8Array(value.length / 2);
