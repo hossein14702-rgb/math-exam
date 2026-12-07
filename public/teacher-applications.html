@@ -1,1 +1,63 @@
-<!doctype html><html lang="fa" dir="rtl"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>درخواست معلمان | مدیریت</title><style>body{font-family:tahoma;background:#f3f6fb;padding:18px;color:#172033}.wrap{max-width:900px;margin:auto}.item{background:white;border-radius:12px;padding:16px;margin:12px 0;box-shadow:0 4px 18px #0001}button,a{display:inline-block;padding:10px 14px;margin:5px;border:0;border-radius:8px;background:#1769d2;color:white;text-decoration:none;font:inherit}.reject{background:#b42318}.muted{color:#64748b;font-size:13px}</style><div class="wrap"><h2>درخواست‌های ثبت‌نام معلمان</h2><button onclick="load()">بروزرسانی</button><div id="list">در حال دریافت...</div></div><script>const list=document.getElementById('list');async function load(){list.textContent='در حال دریافت...';try{const r=await fetch('/api/admin/teacher-applications?status=pending',{credentials:'include'});const d=await r.json();if(!r.ok)throw Error(d.error||'دریافت ناموفق');list.innerHTML='';for(const a of d.applications){const el=document.createElement('section');el.className='item';const h=document.createElement('h3');h.textContent=a.fullName;el.append(h);const p=document.createElement('p');p.textContent='موبایل: '+a.phone+' | ایمیل: '+(a.email||'—');el.append(p);for(const doc of a.documents){const row=document.createElement('p');row.textContent=doc.filename+' ('+Math.round(doc.size/1024)+' KB) ';const link=document.createElement('a');link.textContent='دریافت مدرک';link.href='/api/admin/teacher-document?id='+encodeURIComponent(doc.id);link.target='_blank';row.append(link);el.append(row)}const note=document.createElement('input');note.placeholder='یادداشت مدیر / دلیل رد';note.id='n-'+a.id;el.append(note);for(const [label,decision,cls] of [['تأیید معلم','approve',''],['رد درخواست','reject','reject']]){const b=document.createElement('button');b.textContent=label;b.className=cls;b.onclick=()=>review(a.id,decision);el.append(b)}list.append(el)} ... [۵۷۳ characters more on this line: see the Edit tab]
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>درخواست معلمان | مدیریت</title>
+<style>
+body{font-family:tahoma;background:#f3f6fb;padding:18px;color:#172033}
+.wrap{max-width:900px;margin:auto}.item{background:#fff;border-radius:12px;padding:16px;margin:12px 0;box-shadow:0 4px 18px #0001}
+button,a{display:inline-block;padding:10px 14px;margin:5px;border:0;border-radius:8px;background:#1769d2;color:#fff;text-decoration:none;font:inherit;cursor:pointer}
+.reject{background:#b42318}.muted{color:#64748b;font-size:13px}input{padding:10px;border:1px solid #ccd4e0;border-radius:8px;width:95%}
+</style>
+</head>
+<body>
+<div class="wrap"><h2>درخواست‌های ثبت‌نام معلمان</h2>
+<button id="refresh" type="button">بروزرسانی</button><div id="list">برای دریافت درخواست‌ها دکمه بروزرسانی را بزنید.</div>
+</div>
+<script>
+(function(){
+const list=document.getElementById('list');
+function node(tag,text){const el=document.createElement(tag);if(text!==undefined)el.textContent=text;return el;}
+async function json(response){const data=await response.json().catch(()=>({}));if(!response.ok)throw new Error(data.error||'خطای سرور ('+response.status+')');return data;}
+async function load(){
+ list.textContent='در حال دریافت...';
+ try{
+  const response=await fetch('/api/admin/teacher-applications?status=pending',{credentials:'include'});
+  const data=await json(response);list.replaceChildren();
+  if(!data.applications||!data.applications.length){list.textContent='درخواست در انتظار بررسی وجود ندارد.';return;}
+  for(const a of data.applications){
+   const card=node('section');card.className='item';
+   card.append(node('h3',a.fullName||'بدون نام'));
+   card.append(node('p','موبایل: '+(a.phone||'—')+' | ایمیل: '+(a.email||'—')));
+   if(!a.documents||!a.documents.length)card.append(node('p','هنوز مدرکی بارگذاری نشده است.'));
+   for(const doc of (a.documents||[])){
+    const row=node('p',(doc.filename||'مدرک')+' ('+Math.round((doc.size||0)/1024)+' KB) ');
+    const link=node('a','مشاهده / دریافت مدرک');
+    link.href='/api/admin/teacher-document?id='+encodeURIComponent(doc.id);
+    link.target='_blank';link.rel='noopener';row.append(link);card.append(row);
+   }
+   const note=node('input');note.placeholder='یادداشت مدیر / دلیل رد';note.setAttribute('aria-label','یادداشت مدیر');
+   const approve=node('button','تأیید معلم');approve.type='button';
+   approve.addEventListener('click',()=>review(a.id,'approve',note.value,approve,card));
+   const reject=node('button','رد درخواست');reject.type='button';reject.className='reject';
+   reject.addEventListener('click',()=>review(a.id,'reject',note.value,reject,card));
+   card.append(note,approve,reject);list.append(card);
+  }
+ }catch(error){list.textContent='خطا: '+error.message;}
+}
+async function review(teacherId,decision,note,button,card){
+ button.disabled=true;
+ try{
+  const response=await fetch('/api/admin/teacher-applications/review',{
+   method:'POST',headers:{'Content-Type':'application/json'},credentials:'include',
+   body:JSON.stringify({teacherId:teacherId,decision:decision,note:note})
+  });
+  const data=await json(response);card.append(node('p',data.message||'انجام شد.'));card.querySelectorAll('button').forEach(b=>b.disabled=true);
+ }catch(error){card.append(node('p','خطا: '+error.message));button.disabled=false;}
+}
+document.getElementById('refresh').addEventListener('click',load);
+load();
+})();
+</script>
+</body>
+</html>
