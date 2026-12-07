@@ -49,8 +49,21 @@ export default {
         if (!(file instanceof File) || file.size < 1 || file.size > 8*1024*1024) return json({ok:false,error:"فایل باید حداکثر ۸ مگابایت باشد."},400,cors);
         const allowed = new Set(["application/pdf","image/jpeg","image/png"]);
         if (!allowed.has(file.type)) return json({ok:false,error:"فقط PDF، JPG و PNG پذیرفته می‌شود."},400,cors);
-        const fd = new FormData(); fd.set("file",file,file.name);
-        const upload = await fetch(String(env.TEACHER_DOCS_BASE_URL).replace(/\/+$/,'')+"/upload",{method:"POST",headers:{Authorization:"Bearer "+String(env.TEACHER_DOCS_SECRET)},body:fd});
+        
+const upload = await fetch(
+  String(env.TEACHER_DOCS_BASE_URL).replace(/\/+$/, '') + "/upload",
+  {
+    method: "POST",
+    headers: {
+      Authorization: "Bearer " + String(env.TEACHER_DOCS_SECRET),
+      "X-Content-Type": file.type,
+      "X-Teacher-Id": pendingSession.teacher_id,
+      "X-Document-Type": documentType
+    },
+    body: file
+  }
+);
+
         const uploaded = await upload.json().catch(()=>({}));
         if (!upload.ok || !uploaded.fileKey) return json({ok:false,error:uploaded.error || "ذخیره امن مدرک ناموفق بود."},502,cors);
         const submittedAt = new Date().toISOString();
