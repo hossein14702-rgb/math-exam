@@ -1,86 +1,19 @@
 <!doctype html>
-<html lang="fa" dir="rtl">
-<head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>ثبت‌نام معلم | آزمون‌مث</title>
+<html lang="fa" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>ثبت‌نام معلم | آزمون‌مث</title>
 <style>
-body{font-family:tahoma;background:#f3f6fb;margin:0;padding:20px;color:#172033}
-.card{max-width:520px;margin:25px auto;background:#fff;padding:22px;border-radius:16px;box-shadow:0 8px 30px #0001}
-input,select,button{box-sizing:border-box;width:100%;padding:13px;margin:8px 0;border:1px solid #ccd4e0;border-radius:9px;font:inherit}
-button{background:#1769d2;color:white;border:0;font-weight:bold;cursor:pointer}
-.hint{color:#536174;font-size:13px}#msg{padding:10px;line-height:2;white-space:pre-wrap}
-[hidden]{display:none!important}
-</style>
-</head>
-<body>
-<div class="card">
-<h2>ثبت‌نام رایگان معلم</h2>
-<p class="hint">ثبت‌نام معلمان رایگان است. پس از بررسی مدارک، حساب فعال می‌شود.</p>
-<form id="reg">
-<input name="fullName" placeholder="نام و نام خانوادگی" required minlength="3">
-<input name="phone" placeholder="شماره موبایل 09xxxxxxxxx" required pattern="09[0-9]{9}">
-<input name="email" type="email" placeholder="ایمیل (اختیاری)">
-<input name="password" type="password" placeholder="رمز عبور (حداقل ۱۰ کاراکتر)" required minlength="10">
-<button id="registerBtn" type="submit">ثبت‌نام و ادامه</button>
-</form>
-<form id="docs" hidden>
-<h3>بارگذاری مدرک</h3>
-<select name="documentType">
-<option value="identity">کارت ملی / مدرک هویتی</option>
-<option value="teaching">مدرک تحصیلی یا تدریس</option>
-<option value="other">سایر مدارک</option>
-</select>
-<input name="file" type="file" accept=".pdf,.jpg,.jpeg,.png" required>
-<button id="uploadBtn" type="submit">بارگذاری مدرک</button>
-<p class="hint">حداکثر ۸ مگابایت؛ PDF، JPG یا PNG</p>
-</form>
-<div id="msg" role="status" aria-live="polite"></div>
-</div>
-<script>
-(function(){
-const msg=document.getElementById('msg');
-const reg=document.getElementById('reg');
-const docs=document.getElementById('docs');
-const registerBtn=document.getElementById('registerBtn');
-const uploadBtn=document.getElementById('uploadBtn');
-function showError(error){msg.textContent='خطا: '+(error&&error.message?error.message:String(error));}
-async function readJson(response){
-  const data=await response.json().catch(()=>({}));
-  if(!response.ok) throw new Error(data.error||('خطای سرور ('+response.status+')'));
-  return data;
-}
-reg.addEventListener('submit',async function(e){
-  e.preventDefault();
-  if(!reg.reportValidity()) return;
-  registerBtn.disabled=true;msg.textContent='در حال ثبت‌نام...';
-  const values=Object.fromEntries(new FormData(reg).entries());
-  try{
-    const response=await fetch('/api/teacher/register',{
-      method:'POST',headers:{'Content-Type':'application/json'},
-      credentials:'include',body:JSON.stringify(values)
-    });
-    const data=await readJson(response);
-    reg.hidden=true;docs.hidden=false;
-    msg.textContent=(data.message||'ثبت‌نام اولیه انجام شد.')+' اکنون مدرک خود را انتخاب و بارگذاری کنید.';
-  }catch(error){showError(error);registerBtn.disabled=false;}
-});
-docs.addEventListener('submit',async function(e){
-  e.preventDefault();
-  if(!docs.reportValidity()) return;
-  const file=docs.elements.file.files[0];
-  if(!file){showError('لطفاً یک فایل انتخاب کنید.');return;}
-  if(file.size>8*1024*1024){showError('حجم فایل نباید بیشتر از ۸ مگابایت باشد.');return;}
-  uploadBtn.disabled=true;msg.textContent='در حال بارگذاری امن مدرک...';
-  try{
-    const response=await fetch('/api/teacher/application-documents',{
-      method:'POST',credentials:'include',body:new FormData(docs)
-    });
-    const data=await readJson(response);
-    docs.reset();msg.textContent=(data.message||'مدرک با موفقیت ارسال شد.')+' درخواست شما برای بررسی مدیر ارسال شد.';
-    uploadBtn.disabled=false;
-  }catch(error){showError(error);uploadBtn.disabled=false;}
-});
+body{font-family:tahoma;background:#f3f6fb;margin:0;padding:16px;color:#172033}.card{max-width:560px;margin:18px auto;background:#fff;padding:20px;border-radius:16px;box-shadow:0 8px 30px #0001}input,select,button,textarea{box-sizing:border-box;width:100%;padding:12px;margin:7px 0;border:1px solid #ccd4e0;border-radius:9px;font:inherit}button{background:#1769d2;color:white;border:0;font-weight:bold;cursor:pointer}button:disabled{opacity:.6}.hint{color:#536174;font-size:13px;line-height:2}#msg{padding:10px;line-height:2;white-space:pre-wrap}[hidden]{display:none!important}.step{border-top:1px solid #e6ebf2;padding-top:12px;margin-top:12px}a{color:#1769d2}
+</style></head><body><main class="card">
+<h2>ثبت‌نام رایگان معلم</h2><p class="hint">ثبت‌نام رایگان است. پس از بررسی مدارک و تأیید مدیر، حساب شما فعال می‌شود.</p>
+<section id="phoneStep"><h3>۱. تأیید شماره موبایل</h3><input id="phone" inputmode="numeric" placeholder="شماره موبایل 09xxxxxxxxx" pattern="09[0-9]{9}" maxlength="11"><button id="sendOtp" type="button">ارسال کد تأیید</button><div id="verifyArea" hidden><input id="otp" inputmode="numeric" maxlength="6" placeholder="کد ۶ رقمی پیامک‌شده"><button id="verifyOtp" type="button">تأیید شماره موبایل</button></div></section>
+<form id="reg" hidden><div class="step"><h3>۲. اطلاعات معلم</h3><input name="fullName" placeholder="نام و نام خانوادگی" required minlength="3"><input name="username" placeholder="نام کاربری انگلیسی (حداقل ۴ حرف)" required minlength="4" pattern="[A-Za-z0-9._-]{4,60}"><input name="email" type="email" placeholder="ایمیل (اختیاری)"><input name="educationHistory" placeholder="سوابق تحصیلی (مثلاً کارشناسی آموزش ریاضی)" required><input name="educationDegree" placeholder="آخرین مدرک تحصیلی" required><input name="password" type="password" placeholder="رمز عبور (حداقل ۱۰ کاراکتر)" required minlength="10"><input name="password2" type="password" placeholder="تکرار رمز عبور" required minlength="10"><button id="registerBtn" type="submit">ثبت اطلاعات و ایجاد درخواست</button></div></form>
+<form id="docs" hidden><div class="step"><h3>۳. مدارک و تصویر پرسنلی</h3><label>تصویر پرسنلی</label><input id="profileFile" type="file" accept=".jpg,.jpeg,.png" required><button id="profileUpload" type="button">بارگذاری تصویر پرسنلی</button><label>مدرک تحصیلی</label><input id="educationFile" type="file" accept=".pdf,.jpg,.jpeg,.png" required><button id="educationUpload" type="button">بارگذاری مدرک تحصیلی</button><label>مدرک هویتی (اختیاری)</label><input id="identityFile" type="file" accept=".pdf,.jpg,.jpeg,.png"><button id="identityUpload" type="button">بارگذاری مدرک هویتی</button><p class="hint">هر فایل حداکثر ۸ مگابایت است. تصویر پرسنلی و مدرک تحصیلی برای تکمیل درخواست لازم‌اند.</p></div></form>
+<div id="msg" role="status" aria-live="polite"></div><p class="hint"><a href="/teacher">بازگشت به ورود پنل معلم</a></p>
+</main><script>
+(()=>{const $=id=>document.getElementById(id);let verificationToken='';let verifiedPhone='';const msg=$('msg');function say(t){msg.textContent=t}async function api(url,body){const r=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},credentials:'include',body:JSON.stringify(body)});const d=await r.json().catch(()=>({}));if(!r.ok||d.ok===false)throw Error(d.error||'خطای سرور');return d}
+$('sendOtp').onclick=async()=>{const phone=$('phone').value.trim();if(!/^09\d{9}$/.test(phone)){say('شماره موبایل را با ۰۹ و ۱۱ رقم وارد کنید.');return}$('sendOtp').disabled=true;say('در حال ارسال پیامک...');try{await api('/api/teacher/otp/send',{phone,purpose:'register'});$('verifyArea').hidden=false;say('کد تأیید ارسال شد.');}catch(e){say('خطا: '+e.message)}finally{$('sendOtp').disabled=false}};
+$('verifyOtp').onclick=async()=>{try{const phone=$('phone').value.trim();const d=await api('/api/teacher/otp/verify',{phone,purpose:'register',code:$('otp').value.trim()});verificationToken=d.verificationToken;verifiedPhone=phone;$('phone').readOnly=true;$('verifyArea').hidden=true;$('sendOtp').hidden=true;$('reg').hidden=false;say('شماره موبایل تأیید شد؛ اطلاعات خود را تکمیل کنید.')}catch(e){say('خطا: '+e.message)}};
+$('reg').onsubmit=async e=>{e.preventDefault();if(!$('reg').reportValidity())return;const f=new FormData($('reg'));if(f.get('password')!==f.get('password2')){say('رمز عبور و تکرار آن یکسان نیست.');return}const body=Object.fromEntries(f.entries());delete body.password2;body.phone=verifiedPhone;body.phoneVerificationToken=verificationToken;$('registerBtn').disabled=true;say('در حال ثبت درخواست...');try{await api('/api/teacher/register',body);$('reg').hidden=true;$('docs').hidden=false;say('درخواست اولیه ثبت شد. اکنون تصویر پرسنلی و مدرک تحصیلی را بارگذاری کنید.')}catch(e){say('خطا: '+e.message)}finally{$('registerBtn').disabled=false}};
+async function upload(fileInput,type,button){const file=$(fileInput).files[0];if(!file){say('ابتدا فایل را انتخاب کنید.');return}if(file.size>8*1024*1024){say('حجم فایل نباید بیشتر از ۸ مگابایت باشد.');return}const fd=new FormData();fd.append('file',file);fd.append('documentType',type);$(button).disabled=true;say('در حال بارگذاری امن فایل...');try{const r=await fetch('/api/teacher/application-documents',{method:'POST',credentials:'include',body:fd});const d=await r.json().catch(()=>({}));if(!r.ok||d.ok===false)throw Error(d.error||'بارگذاری ناموفق بود');$(fileInput).value='';say('بارگذاری '+(type==='profile_photo'?'تصویر پرسنلی':type==='education_certificate'?'مدرک تحصیلی':'مدرک هویتی')+' موفق بود.')}catch(e){say('خطا: '+e.message)}finally{$(button).disabled=false}}
+$('profileUpload').onclick=()=>upload('profileFile','profile_photo','profileUpload');$('educationUpload').onclick=()=>upload('educationFile','education_certificate','educationUpload');$('identityUpload').onclick=()=>upload('identityFile','identity','identityUpload');
 })();
-</script>
-</body>
-</html>
+</script></body></html>
