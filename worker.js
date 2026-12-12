@@ -17,26 +17,85 @@ export default {
       // =========================================================
       // STAGE 5: ثبت‌نام رایگان معلم و مدیریت مدارک (فقط staging)
       // =========================================================
+      // OTP پیامکی برای ثبت‌نام و بازیابی رمز معلم
+      if (request.method === "POST" && url.pathname === "/api/teacher/otp/send") {
+        const body = await request.json().catch(() => ({}));
+        const phone = normalizePhone(body.phone || "");
+        const purpose = String(body.purpose || "");
+        if (!/^09\d{9}$/.test(phone) || !["register","reset_password"].includes(purpose)) return json({ok:false,error:"شماره موبایل یا نوع درخواست نامعتبر است."},400,cors);
+        if (!env.SMS_API_TOKEN) return json({ok:false,error:"تنظیمات ارسال پیامک کامل نیست."},503,cors);
+        const now = new Date();
+        const nowIso = now.toISOString();
+        const recent = await env.DB.prepare(`SELECT sent_at FROM teacher_phone_otps WHERE phone=? AND purpose=? ORDER BY created_at DESC LIMIT 1`).bind(phone,purpose).first();
+        if (recent && now.getTime()-Date.parse(recent.sent_at)<60000) return json({ok:false,error:"برای ارسال دوباره کد، یک دقیقه صبر کنید."},429,cors);
+        const hourAgo = new Date(now.getTime()-3600000).toISOString();
+        const phoneCount = await env.DB.prepare(`SELECT COUNT(*) AS n FROM teacher_phone_otps WHERE phone=? AND purpose=? AND created_at>?`).bind(phone,purpose,hourAgo).first();
+        const ip = request.headers.get("CF-Connecting-IP") || "unknown";
+        const ipHash = await hashToken(ip);
+        const ipCount = await env.DB.prepare(`SELECT COUNT(*) AS n FROM teacher_phone_otps WHERE ip_hash=? AND created_at>?`).bind(ipHash,hourAgo).first();
+        if (Number(phoneCount?.n||0)>=5 || Number(ipCount?.n||0)>=20) return json({ok:false,error:"تعداد درخواست پیامک بیش از حد مجاز است. بعداً تلاش کنید."},429,cors);
+        if (purpose === "register") {
+          const exists = await env.DB.prepare(`SELECT id FROM platform_teachers WHERE phone=? LIMIT 1`).bind(phone).first();
+          if (exists) return json({ok:false,error:"با این شماره موبایل قبلاً درخواست ثبت‌نام ایجاد شده است."},409,cors);
+        }
+        if (purpose === "reset_password") {
+          const exists = await env.DB.prepare(`SELECT id FROM platform_teachers WHERE phone=? LIMIT 1`).bind(phone).first();
+          if (!exists) return json({ok:true,message:"اگر شماره در سامانه ثبت شده باشد، کد ارسال می‌شود."},200,cors);
+        }
+        const code = String(crypto.getRandomValues(new Uint32Array(1))[0] % 900000 + 100000);
+        const codeHash = await hmacHex(env.SMS_API_TOKEN, phone+":"+purpose+":"+code);
+        const id = crypto.randomUUID();
+        await env.DB.prepare(`INSERT INTO teacher_phone_otps (id,phone,purpose,code_hash,expires_at,attempts,ip_hash,sent_at,created_at) VALUES (?,?,?,?,?,0,?,?,?)`).bind(id,phone,purpose,codeHash,new Date(now.getTime()+5*60000).toISOString(),ipHash,nowIso,nowIso).run();
+        const smsResponse = await fetch("https://edge.ippanel.com/v1/api/send", {method:"POST",headers:{"Authorization":String(env.SMS_API_TOKEN),"Content-Type":"application/json"},body:JSON.stringify({sending_type:"pattern",from_number:String(env.SMS_FROM_NUMBER||"+983000505"),code:"9tnxh2kiiocpou7",recipients:["+98"+phone.slice(1)],params:{otp:Number(code)}})});
+        const smsData = await smsResponse.json().catch(()=>({}));
+        if (!smsResponse.ok) return json({ok:false,error:"ارسال پیامک ناموفق بود. چند دقیقه بعد دوباره تلاش کنید."},502,cors);
+        return json({ok:true,message:"کد تأیید ارسال شد."},200,cors);
+      }
+ 
+      if (request.method === "POST" && url.pathname === "/api/teacher/otp/verify") {
+        const body = await request.json().catch(() => ({}));
+        const phone = normalizePhone(body.phone || ""); const purpose=String(body.purpose||""); const code=String(body.code||"").trim();
+        if (!/^09\d{9}$/.test(phone) || !["register","reset_password"].includes(purpose) || !/^\d{6}$/.test(code)) return json({ok:false,error:"اطلاعات کد تأیید نامعتبر است."},400,cors);
+        const row = await env.DB.prepare(`SELECT id,code_hash,expires_at,attempts FROM teacher_phone_otps WHERE phone=? AND purpose=? AND consumed_at IS NULL AND verified_at IS NULL ORDER BY created_at DESC LIMIT 1`).bind(phone,purpose).first();
+        if (!row || Date.parse(row.expires_at)<Date.now() || Number(row.attempts)>=5) return json({ok:false,error:"کد تأیید منقضی شده یا معتبر نیست. کد جدید بگیرید."},400,cors);
+        const supplied=await hmacHex(env.SMS_API_TOKEN,phone+":"+purpose+":"+code);
+        if (supplied !== row.code_hash) { await env.DB.prepare(`UPDATE teacher_phone_otps SET attempts=attempts+1 WHERE id=?`).bind(row.id).run(); return json({ok:false,error:"کد واردشده صحیح نیست."},400,cors); }
+        const verificationToken=crypto.randomUUID()+"-"+crypto.randomUUID()+"-"+crypto.randomUUID();
+        const tokenHash=await hashToken(verificationToken);
+        await env.DB.prepare(`UPDATE teacher_phone_otps SET verified_at=?,verification_token_hash=? WHERE id=?`).bind(new Date().toISOString(),tokenHash,row.id).run();
+        return json({ok:true,verificationToken,message:"شماره موبایل تأیید شد."},200,cors);
+      }
+ 
       if (request.method === "POST" && url.pathname === "/api/teacher/register") {
         const body = await request.json().catch(() => ({}));
-        const fullName = String(body.fullName || "").trim().slice(0,160);
-        const phone = normalizePhone(body.phone || "");
-        const email = String(body.email || "").trim().toLowerCase().slice(0,200);
-        const password = String(body.password || "");
-        if (fullName.length < 3 || !/^09\d{9}$/.test(phone) || password.length < 10) {
-          return json({ok:false,error:"نام، شماره موبایل معتبر و رمز حداقل ۱۰ کاراکتری لازم است."},400,cors);
-        }
-        const exists = await env.DB.prepare(`SELECT id FROM platform_teachers WHERE phone=? OR (? <> '' AND email=?) LIMIT 1`).bind(phone,email,email).first();
-        if (exists) return json({ok:false,error:"با این شماره موبایل یا ایمیل قبلاً ثبت‌نام شده است."},409,cors);
-        const id = crypto.randomUUID();
-        const now = new Date();
-        const passwordHash = await createPlatformPasswordHash(password);
-        await env.DB.prepare(`INSERT INTO platform_teachers (id,full_name,phone,email,password_hash,role,status,application_status,created_at,updated_at) VALUES (?,?,?,?,?,'teacher','pending','pending',?,?)`).bind(id,fullName,phone,email || null,passwordHash,now.toISOString(),now.toISOString()).run();
-        const token = crypto.randomUUID()+"-"+crypto.randomUUID()+"-"+crypto.randomUUID();
-        const tokenHash = await hashToken(token);
-        const expiresAt = new Date(now.getTime()+24*60*60*1000).toISOString();
+        const fullName=String(body.fullName||"").trim().slice(0,160); const phone=normalizePhone(body.phone||"");
+        const email=String(body.email||"").trim().toLowerCase().slice(0,200); const password=String(body.password||"");
+        const username=String(body.username||"").trim().toLowerCase().slice(0,60);
+        const educationHistory=String(body.educationHistory||"").trim().slice(0,1000); const educationDegree=String(body.educationDegree||"").trim().slice(0,120);
+        const proofHash=await hashToken(String(body.phoneVerificationToken||""));
+        const proof=await env.DB.prepare(`SELECT id FROM teacher_phone_otps WHERE phone=? AND purpose='register' AND verification_token_hash=? AND verified_at IS NOT NULL AND consumed_at IS NULL AND expires_at>? ORDER BY created_at DESC LIMIT 1`).bind(phone,proofHash,new Date().toISOString()).first();
+        if(fullName.length<3 || !/^09\d{9}$/.test(phone) || password.length<10 || !/^[a-z0-9._-]{4,60}$/.test(username) || !educationHistory || !educationDegree || !proof) return json({ok:false,error:"اطلاعات ثبت‌نام کامل نیست یا تأیید شماره موبایل معتبر نیست."},400,cors);
+        const exists=await env.DB.prepare(`SELECT id FROM platform_teachers WHERE phone=? OR username=? COLLATE NOCASE OR (?<>'' AND email=?) LIMIT 1`).bind(phone,username,email,email).first();
+        if(exists) return json({ok:false,error:"شماره موبایل، نام کاربری یا ایمیل قبلاً ثبت شده است."},409,cors);
+        const id=crypto.randomUUID(); const now=new Date(); const passwordHash=await createPlatformPasswordHash(password);
+        await env.DB.prepare(`INSERT INTO platform_teachers (id,full_name,phone,email,username,education_history,education_degree,password_hash,role,status,application_status,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,'teacher','pending','pending',?,?)`).bind(id,fullName,phone,email||null,username,educationHistory,educationDegree,passwordHash,now.toISOString(),now.toISOString()).run();
+        await env.DB.prepare(`UPDATE teacher_phone_otps SET consumed_at=? WHERE id=?`).bind(now.toISOString(),proof.id).run();
+        const token=crypto.randomUUID()+"-"+crypto.randomUUID()+"-"+crypto.randomUUID(); const tokenHash=await hashToken(token); const expiresAt=new Date(now.getTime()+24*60*60*1000).toISOString();
         await env.DB.prepare(`INSERT INTO platform_teacher_sessions (id,teacher_id,token_hash,expires_at,created_at) VALUES (?,?,?,?,?)`).bind(crypto.randomUUID(),id,tokenHash,expiresAt,now.toISOString()).run();
-        return new Response(JSON.stringify({ok:true,teacherId:id,message:"ثبت‌نام اولیه انجام شد. مدارک را بارگذاری کنید."}),{status:201,headers:{"Content-Type":"application/json; charset=UTF-8",...cors,"Set-Cookie":buildSessionCookie(token,24*60*60),"Cache-Control":"no-store"}});
+        return new Response(JSON.stringify({ok:true,teacherId:id,message:"ثبت‌نام اولیه انجام شد. تصویر پرسنلی و مدرک تحصیلی را بارگذاری کنید."}),{status:201,headers:{"Content-Type":"application/json; charset=UTF-8",...cors,"Set-Cookie":buildSessionCookie(token,24*60*60),"Cache-Control":"no-store"}});
+      }
+ 
+      if (request.method === "POST" && url.pathname === "/api/teacher/password-reset") {
+        const body=await request.json().catch(()=>({})); const phone=normalizePhone(body.phone||""); const password=String(body.newPassword||"");
+        const proofHash=await hashToken(String(body.phoneVerificationToken||""));
+        if(!/^09\d{9}$/.test(phone)||password.length<10) return json({ok:false,error:"شماره یا رمز جدید نامعتبر است."},400,cors);
+        const proof=await env.DB.prepare(`SELECT id FROM teacher_phone_otps WHERE phone=? AND purpose='reset_password' AND verification_token_hash=? AND verified_at IS NOT NULL AND consumed_at IS NULL AND expires_at>? ORDER BY created_at DESC LIMIT 1`).bind(phone,proofHash,new Date().toISOString()).first();
+        if(!proof) return json({ok:false,error:"تأیید شماره معتبر نیست؛ دوباره کد بگیرید."},400,cors);
+        const teacher=await env.DB.prepare(`SELECT id FROM platform_teachers WHERE phone=? LIMIT 1`).bind(phone).first();
+        if(!teacher) return json({ok:false,error:"درخواست بازیابی قابل انجام نیست."},400,cors);
+        const passwordHash=await createPlatformPasswordHash(password); const now=new Date().toISOString();
+        await env.DB.batch([env.DB.prepare(`UPDATE platform_teachers SET password_hash=?,updated_at=? WHERE id=?`).bind(passwordHash,now,teacher.id),env.DB.prepare(`UPDATE platform_teacher_sessions SET revoked_at=? WHERE teacher_id=? AND revoked_at IS NULL`).bind(now,teacher.id),env.DB.prepare(`UPDATE teacher_phone_otps SET consumed_at=? WHERE id=?`).bind(now,proof.id)]);
+        return json({ok:true,message:"رمز عبور با موفقیت تغییر کرد."},200,cors);
       }
  
       if (request.method === "POST" && url.pathname === "/api/teacher/application-documents") {
@@ -77,9 +136,9 @@ const upload = await fetch(
         if (!admin || !admin.is_legacy_admin) return json({ok:false,error:"دسترسی فقط برای مدیر اصلی مجاز است."},403,cors);
         if (request.method === "GET" && url.pathname === "/api/admin/teacher-applications") {
           const status = String(url.searchParams.get("status") || "pending");
-          const rows = await env.DB.prepare(`SELECT t.id,t.full_name,t.phone,t.email,t.application_status,t.status,t.created_at,t.application_submitted_at, d.id AS document_id,d.document_type,d.original_filename,d.mime_type,d.file_size,d.verification_status,d.uploaded_at FROM platform_teachers t LEFT JOIN teacher_documents d ON d.teacher_id=t.id WHERE t.application_status=? ORDER BY t.created_at ASC,d.uploaded_at ASC`).bind(status).all();
+          const rows = await env.DB.prepare(`SELECT t.id,t.full_name,t.phone,t.email,t.username,t.education_history,t.education_degree,t.application_status,t.status,t.created_at,t.application_submitted_at, d.id AS document_id,d.document_type,d.original_filename,d.mime_type,d.file_size,d.verification_status,d.uploaded_at FROM platform_teachers t LEFT JOIN teacher_documents d ON d.teacher_id=t.id WHERE t.application_status=? ORDER BY t.created_at ASC,d.uploaded_at ASC`).bind(status).all();
           const grouped = new Map();
-          for (const row of rows.results || []) { if(!grouped.has(row.id)) grouped.set(row.id,{id:row.id,fullName:row.full_name,phone:row.phone,email:row.email,applicationStatus:row.application_status,status:row.status,createdAt:row.created_at,documents:[]}); if(row.document_id) grouped.get(row.id).documents.push({id:row.document_id,type:row.document_type,filename:row.original_filename,mimeType:row.mime_type,size:row.file_size,status:row.verification_status}); }
+          for (const row of rows.results || []) { if(!grouped.has(row.id)) grouped.set(row.id,{id:row.id,fullName:row.full_name,phone:row.phone,email:row.email,username:row.username,educationHistory:row.education_history,educationDegree:row.education_degree,applicationStatus:row.application_status,status:row.status,createdAt:row.created_at,documents:[]}); if(row.document_id) grouped.get(row.id).documents.push({id:row.document_id,type:row.document_type,filename:row.original_filename,mimeType:row.mime_type,size:row.file_size,status:row.verification_status}); }
           return json({ok:true,applications:[...grouped.values()]},200,cors);
         }
         if (request.method === "POST" && url.pathname === "/api/admin/teacher-applications/review") {
@@ -88,8 +147,9 @@ const upload = await fetch(
           if(!teacherId || !["approve","reject"].includes(decision)) return json({ok:false,error:"درخواست بررسی نامعتبر است."},400,cors);
           const teacher=await env.DB.prepare(`SELECT id FROM platform_teachers WHERE id=? AND application_status='pending'`).bind(teacherId).first();
           if(!teacher) return json({ok:false,error:"درخواست معلم پیدا نشد یا قبلاً بررسی شده است."},404,cors);
-          const hasDocs=await env.DB.prepare(`SELECT COUNT(*) AS n FROM teacher_documents WHERE teacher_id=?`).bind(teacherId).first();
-          if(decision==='approve' && Number(hasDocs?.n||0)<1) return json({ok:false,error:"برای تأیید، دست‌کم یک مدرک باید بارگذاری شده باشد."},400,cors);
+          const requiredDocs=await env.DB.prepare(`SELECT document_type,COUNT(*) AS n FROM teacher_documents WHERE teacher_id=? AND document_type IN ('profile_photo','education_certificate') GROUP BY document_type`).bind(teacherId).all();
+          const requiredTypes=new Set((requiredDocs.results||[]).filter(x=>Number(x.n)>0).map(x=>x.document_type));
+          if(decision==='approve' && (!requiredTypes.has('profile_photo') || !requiredTypes.has('education_certificate'))) return json({ok:false,error:"برای تأیید، تصویر پرسنلی و مدرک تحصیلی هر دو باید بارگذاری شده باشند."},400,cors);
           const now=new Date().toISOString(); const app=decision==='approve'?'approved':'rejected'; const status=decision==='approve'?'active':'rejected';
           await env.DB.batch([
             env.DB.prepare(`UPDATE platform_teachers SET application_status=?,status=?,approved_at=?,rejection_reason=?,updated_at=? WHERE id=?`).bind(app,status,decision==='approve'?now:null,decision==='reject'?note:null,now,teacherId),
@@ -135,11 +195,11 @@ const upload = await fetch(
           const account = await env.DB.prepare(`
             SELECT id, role, password_hash
             FROM platform_teachers
-            WHERE (phone = ? OR email = ?)
+            WHERE (phone = ? OR email = ? OR username = ? COLLATE NOCASE)
               AND status = 'active'
               AND application_status = 'approved'
             LIMIT 1
-          `).bind(username, username).first();
+          `).bind(username, username, username).first();
  
           if (account && account.password_hash && await verifyPlatformPassword(password, account.password_hash)) {
             teacher = { id: account.id, role: account.role || "teacher" };
@@ -6257,6 +6317,12 @@ function getCorsHeaders(origin) {
   return headers;
 }
  
+ 
+async function hmacHex(secret, value) {
+  const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(String(secret)), {name:"HMAC",hash:"SHA-256"}, false, ["sign"]);
+  const sig = new Uint8Array(await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(String(value))));
+  return Array.from(sig, b => b.toString(16).padStart(2,"0")).join("");
+}
  
 // =============================================================
 // Session Helpers
