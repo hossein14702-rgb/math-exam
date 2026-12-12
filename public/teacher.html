@@ -347,6 +347,22 @@ tr:hover td{background:#fafafa}
      </div>
      <button type="button" class="login-btn" id="loginBtn" onclick="handleLogin(event); return false;">ورود</button>
     </form>
+    <div style="margin-top:14px;text-align:center;line-height:2;font-size:14px">
+     <a href="/teacher-register.html">ثبت‌نام رایگان معلم</a> |
+     <a href="#" onclick="openTeacherPasswordReset();return false;">فراموشی رمز عبور</a>
+    </div>
+    <div id="teacherResetBox" style="display:none;margin-top:16px;padding:14px;border:1px solid #dbe3ee;border-radius:12px">
+     <h3 style="margin-top:0">بازیابی رمز عبور معلم</h3>
+     <input id="resetPhone" type="tel" inputmode="numeric" placeholder="شماره موبایل 09xxxxxxxxx" style="width:100%;padding:11px;margin:6px 0">
+     <button type="button" class="login-btn" onclick="sendTeacherResetOtp()">ارسال کد پیامکی</button>
+     <input id="resetOtp" inputmode="numeric" maxlength="6" placeholder="کد ۶ رقمی" style="width:100%;padding:11px;margin:6px 0">
+     <button type="button" class="login-btn" onclick="verifyTeacherResetOtp()">تأیید کد</button>
+     <div id="resetPasswordFields" style="display:none">
+      <input id="resetNewPassword" type="password" minlength="10" placeholder="رمز جدید (حداقل ۱۰ کاراکتر)" style="width:100%;padding:11px;margin:6px 0">
+      <input id="resetNewPassword2" type="password" minlength="10" placeholder="تکرار رمز جدید" style="width:100%;padding:11px;margin:6px 0">
+      <button type="button" class="login-btn" onclick="submitTeacherPasswordReset()">ثبت رمز جدید</button>
+     </div><div id="resetMessage" class="login-message"></div>
+    </div>
    </div>
   </div>
   <!-- ===================== پنل اصلی ===================== -->
@@ -901,6 +917,16 @@ async function restoreBackupFileChanged(event) {
         await loadExams(); await loadAll();
     } catch (error) { alert("بازیابی انجام نشد: " + error.message + "\nفایل پشتیبان را نگه دارید."); }
 }
+ 
+let teacherResetVerificationToken = "";
+function openTeacherPasswordReset() {
+ const box=document.getElementById("teacherResetBox"); if(box) box.style.display=box.style.display==="none"?"block":"none";
+}
+function resetMessage(text,type="error"){const el=document.getElementById("resetMessage");if(el){el.textContent=text;el.className="login-message "+type;el.style.display="block";}}
+async function teacherResetApi(path,body){const r=await fetch(API_BASE+path,{method:"POST",headers:{"Content-Type":"application/json"},credentials:"include",body:JSON.stringify(body)});const d=await r.json().catch(()=>({}));if(!r.ok||d.ok===false)throw new Error(d.error||"خطای سرور");return d;}
+async function sendTeacherResetOtp(){const phone=(document.getElementById("resetPhone").value||"").trim();try{await teacherResetApi("/api/teacher/otp/send",{phone,purpose:"reset_password"});resetMessage("اگر شماره در سامانه ثبت شده باشد، کد پیامکی ارسال می‌شود.","success");}catch(e){resetMessage(e.message);}}
+async function verifyTeacherResetOtp(){const phone=(document.getElementById("resetPhone").value||"").trim();const code=(document.getElementById("resetOtp").value||"").trim();try{const d=await teacherResetApi("/api/teacher/otp/verify",{phone,purpose:"reset_password",code});teacherResetVerificationToken=d.verificationToken;document.getElementById("resetPasswordFields").style.display="block";resetMessage("شماره تأیید شد؛ رمز جدید را وارد کنید.","success");}catch(e){resetMessage(e.message);}}
+async function submitTeacherPasswordReset(){const phone=(document.getElementById("resetPhone").value||"").trim();const a=document.getElementById("resetNewPassword").value;const b=document.getElementById("resetNewPassword2").value;if(a.length<10){resetMessage("رمز جدید باید حداقل ۱۰ کاراکتر باشد.");return}if(a!==b){resetMessage("رمز جدید و تکرار آن یکسان نیست.");return}try{const d=await teacherResetApi("/api/teacher/password-reset",{phone,newPassword:a,phoneVerificationToken:teacherResetVerificationToken});resetMessage(d.message||"رمز تغییر کرد.","success");teacherResetVerificationToken="";document.getElementById("resetNewPassword").value="";document.getElementById("resetNewPassword2").value="";}catch(e){resetMessage(e.message);}}
  
 function showLogin() {
     document.getElementById("loginSection").style.display = "flex";
