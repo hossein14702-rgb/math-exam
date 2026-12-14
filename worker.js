@@ -72,17 +72,64 @@ export default {
         const email=String(body.email||"").trim().toLowerCase().slice(0,200); const password=String(body.password||"");
         const username=String(body.username||"").trim().toLowerCase().slice(0,60);
         const educationHistory=String(body.educationHistory||"").trim().slice(0,1000); const educationDegree=String(body.educationDegree||"").trim().slice(0,120);
+        const bankName=String(body.bankName||"").trim().slice(0,100);
+        const accountHolder=String(body.accountHolder||"").trim().slice(0,160);
+        const cardNumber=String(body.cardNumber||"").replace(/\D/g,"");
+        const accountNumber=String(body.accountNumber||"").replace(/\s/g,"").slice(0,40);
+        const sheba=String(body.sheba||"").replace(/[\s-]/g,"").toUpperCase().replace(/^IR/,"");
         const proofHash=await hashToken(String(body.phoneVerificationToken||""));
         const proof=await env.DB.prepare(`SELECT id FROM teacher_phone_otps WHERE phone=? AND purpose='register' AND verification_token_hash=? AND verified_at IS NOT NULL AND consumed_at IS NULL AND expires_at>? ORDER BY created_at DESC LIMIT 1`).bind(phone,proofHash,new Date().toISOString()).first();
         if(fullName.length<3 || !/^09\d{9}$/.test(phone) || password.length<10 || !/^[a-z0-9._-]{4,60}$/.test(username) || !educationHistory || !educationDegree || !proof) return json({ok:false,error:"اطلاعات ثبت‌نام کامل نیست یا تأیید شماره موبایل معتبر نیست."},400,cors);
+        if (!bankName || !accountHolder || !/^\d{16}$/.test(cardNumber) || !/^\d{1,40}$/.test(accountNumber) || !/^\d{24}$/.test(sheba)) {
+          return json({ok:false,error:"تمام اطلاعات بانکی شامل نام بانک، نام صاحب حساب، شماره کارت ۱۶ رقمی، شماره حساب و شماره شبای ۲۴ رقمی الزامی است."},400,cors);
+        }
         const exists=await env.DB.prepare(`SELECT id FROM platform_teachers WHERE phone=? OR username=? COLLATE NOCASE OR (?<>'' AND email=?) LIMIT 1`).bind(phone,username,email,email).first();
         if(exists) return json({ok:false,error:"شماره موبایل، نام کاربری یا ایمیل قبلاً ثبت شده است."},409,cors);
-        const id=crypto.randomUUID(); const now=new Date(); const passwordHash=await createPlatformPasswordHash(password);
-        await env.DB.prepare(`INSERT INTO platform_teachers (id,full_name,phone,email,username,education_history,education_degree,password_hash,role,status,application_status,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,'teacher','pending','pending',?,?)`).bind(id,fullName,phone,email||null,username,educationHistory,educationDegree,passwordHash,now.toISOString(),now.toISOString()).run();
-        await env.DB.prepare(`UPDATE teacher_phone_otps SET consumed_at=? WHERE id=?`).bind(now.toISOString(),proof.id).run();
-        const token=crypto.randomUUID()+"-"+crypto.randomUUID()+"-"+crypto.randomUUID(); const tokenHash=await hashToken(token); const expiresAt=new Date(now.getTime()+24*60*60*1000).toISOString();
-        await env.DB.prepare(`INSERT INTO platform_teacher_sessions (id,teacher_id,token_hash,expires_at,created_at) VALUES (?,?,?,?,?)`).bind(crypto.randomUUID(),id,tokenHash,expiresAt,now.toISOString()).run();
-        return new Response(JSON.stringify({ok:true,teacherId:id,message:"ثبت‌نام اولیه انجام شد. تصویر پرسنلی و مدرک تحصیلی را بارگذاری کنید."}),{status:201,headers:{"Content-Type":"application/json; charset=UTF-8",...cors,"Set-Cookie":buildSessionCookie(token,24*60*60),"Cache-Control":"no-store"}});
+ 
+        // ساختار واقعی جدول بررسی می‌شود؛ اگر با اطلاعات اجباری فرم سازگار نباشد
+        // هیچ رکورد معلمی ساخته نمی‌شود.
+        const bankInfo=await env.DB.prepare(`PRAGMA table_info(teacher_bank_accounts)`).all();
+        const bankCols=bankInfo.results||[];
+        const bankNames=new Set(bankCols.map(c=>c.name));
+        const hasAny=names=>names.some(n=>bankNames.has(n));
+        if(!bankNames.has("teacher_id") || !hasAny(["bank_name","bank"]) || !hasAny(["account_holder_name","account_name","holder_name","account_holder"]) || !hasAny(["card_number","card_no"]) || !hasAny(["account_number","bank_account_number","account_no"]) || !hasAny(["sheba","iban","sheba_number","iban_number"]) || !hasAny(["verification_status","status","account_status"])) {
+          return json({ok:false,error:"ساختار جدول حساب بانکی برای ثبت اجباری اطلاعات کامل نیست؛ ابتدا باید ساختار جدول در محیط آزمایشی بررسی و اصلاح شود."},503,cors);
+        }
+        const now=new Date(); const nowIso=now.toISOString(); const id=crypto.randomUUID();
+        const bankValues={
+          teacher_id:id, bank_name:bankName, bank:bankName,
+          account_holder_name:accountHolder, account_name:accountHolder, holder_name:accountHolder, account_holder:accountHolder,
+          card_number:cardNumber, card_no:cardNumber,
+          account_number:accountNumber, bank_account_number:accountNumber, account_no:accountNumber,
+          sheba:sheba, iban:sheba, sheba_number:sheba, iban_number:sheba,
+          verification_status:"pending", status:"pending", account_status:"pending",
+          reviewer_note:"", review_note:"", rejection_reason:"",
+          verified_at:null, reviewed_at:null, verified_by:null, reviewed_by:null, reviewer_id:null,
+          updated_at:nowIso, created_at:nowIso
+        };
+        const bankInsert=[];
+        for(const c of bankCols){
+          if(Object.prototype.hasOwnProperty.call(bankValues,c.name)){
+            const v=bankValues[c.name];
+            if(v!==null && v!=="") bankInsert.push([c.name,v]);
+          } else if(Number(c.pk)===1 && String(c.type||"").toUpperCase().includes("TEXT")) {
+            bankInsert.push([c.name,crypto.randomUUID()]);
+          } else if(Number(c.notnull)===1 && c.dflt_value==null && Number(c.pk)!==1) {
+            return json({ok:false,error:"ستون اجباری جدول حساب بانکی با فرم ثبت‌نام تطبیق ندارد: "+c.name},503,cors);
+          }
+        }
+        const bankSql=`INSERT INTO teacher_bank_accounts (${bankInsert.map(x=>x[0]).join(",")}) VALUES (${bankInsert.map(()=>"?").join(",")})`;
+        const passwordHash=await createPlatformPasswordHash(password);
+        const token=crypto.randomUUID()+"-"+crypto.randomUUID()+"-"+crypto.randomUUID();
+        const tokenHash=await hashToken(token); const expiresAt=new Date(now.getTime()+24*60*60*1000).toISOString();
+        // D1 batch تراکنشی است: معلم، حساب بانکی، مصرف OTP و نشست یا همگی ثبت می‌شوند یا هیچ‌کدام.
+        await env.DB.batch([
+          env.DB.prepare(`INSERT INTO platform_teachers (id,full_name,phone,email,username,education_history,education_degree,password_hash,role,status,application_status,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,'teacher','pending','pending',?,?)`).bind(id,fullName,phone,email||null,username,educationHistory,educationDegree,passwordHash,nowIso,nowIso),
+          env.DB.prepare(bankSql).bind(...bankInsert.map(x=>x[1])),
+          env.DB.prepare(`UPDATE teacher_phone_otps SET consumed_at=? WHERE id=?`).bind(nowIso,proof.id),
+          env.DB.prepare(`INSERT INTO platform_teacher_sessions (id,teacher_id,token_hash,expires_at,created_at) VALUES (?,?,?,?,?)`).bind(crypto.randomUUID(),id,tokenHash,expiresAt,nowIso)
+        ]);
+        return new Response(JSON.stringify({ok:true,teacherId:id,message:"درخواست ثبت‌نام و اطلاعات بانکی با موفقیت ثبت شد. حساب بانکی در انتظار تأیید مدیر است؛ اکنون تصویر پرسنلی و مدرک تحصیلی را بارگذاری کنید."}),{status:201,headers:{"Content-Type":"application/json; charset=UTF-8",...cors,"Set-Cookie":buildSessionCookie(token,24*60*60),"Cache-Control":"no-store"}});
       }
  
       if (request.method === "POST" && url.pathname === "/api/teacher/password-reset") {
@@ -131,15 +178,116 @@ const upload = await fetch(
         return json({ok:true,message:"مدرک به‌صورت خصوصی ذخیره شد."},201,cors);
       }
  
-      if (url.pathname.startsWith("/api/admin/teacher-applications") || url.pathname === "/api/admin/teacher-document") {
+      if (url.pathname.startsWith("/api/admin/teacher-applications") || url.pathname.startsWith("/api/admin/teacher-bank-accounts") || url.pathname.startsWith("/api/admin/finance/") || url.pathname === "/api/admin/teacher-document") {
         const admin = await getValidTeacherSession(request,env);
         if (!admin || !admin.is_legacy_admin) return json({ok:false,error:"دسترسی فقط برای مدیر اصلی مجاز است."},403,cors);
+        // گزارش‌های حسابداری؛ فقط مدیر اصلی به این مسیرها دسترسی دارد.
+        if (request.method === "GET" && url.pathname === "/api/admin/finance/overview") {
+          const settingsRows = await env.DB.prepare(`SELECT setting_key,setting_value FROM financial_settings`).all();
+          const settings = Object.fromEntries((settingsRows.results || []).map(x => [x.setting_key, x.setting_value]));
+          const feeBps = Math.max(0, Math.min(10000, Number(settings.platform_fee_basis_points ?? 500) || 0));
+          const [orders, financials, payouts, teachers, ledger] = await Promise.all([
+            env.DB.prepare(`SELECT COUNT(*) AS count, COALESCE(SUM(CASE WHEN status='paid' THEN amount ELSE 0 END),0) AS received, SUM(CASE WHEN status='paid' THEN 1 ELSE 0 END) AS paid_count, SUM(CASE WHEN status='pending' THEN 1 ELSE 0 END) AS pending_count FROM orders`).first(),
+            env.DB.prepare(`SELECT COUNT(*) AS count, COALESCE(SUM(gross_amount),0) AS gross, COALESCE(SUM(platform_fee_amount),0) AS platform_fee, COALESCE(SUM(teacher_net_amount),0) AS teacher_net, COALESCE(SUM(CASE WHEN status IN ('pending','held') AND (available_at IS NULL OR available_at>?) THEN teacher_net_amount ELSE 0 END),0) AS held, COALESCE(SUM(CASE WHEN status IN ('pending','held','available') AND available_at<=? THEN teacher_net_amount ELSE 0 END),0) AS available FROM order_financials`).bind(new Date().toISOString(),new Date().toISOString()).first(),
+            env.DB.prepare(`SELECT status,COUNT(*) AS count,COALESCE(SUM(amount),0) AS amount FROM teacher_payout_items GROUP BY status`).all(),
+            env.DB.prepare(`SELECT t.id,t.full_name,t.phone,COUNT(f.order_id) AS order_count,COALESCE(SUM(f.gross_amount),0) AS gross,COALESCE(SUM(f.platform_fee_amount),0) AS platform_fee,COALESCE(SUM(f.teacher_net_amount),0) AS net,COALESCE(SUM(CASE WHEN f.status IN ('pending','held','available') AND f.available_at<=? THEN f.teacher_net_amount ELSE 0 END),0) AS available,COALESCE(SUM(CASE WHEN f.status IN ('pending','held') AND (f.available_at IS NULL OR f.available_at>?) THEN f.teacher_net_amount ELSE 0 END),0) AS held FROM platform_teachers t LEFT JOIN order_financials f ON f.teacher_id=t.id GROUP BY t.id,t.full_name,t.phone ORDER BY gross DESC`).bind(new Date().toISOString(),new Date().toISOString()).all(),
+            env.DB.prepare(`SELECT COUNT(*) AS count FROM financial_ledger_entries`).first()
+          ]);
+          const recentOrders = await env.DB.prepare(`SELECT o.id,o.name,o.phone,o.amount,o.status,o.created_at,o.paid_at,o.ref_id,o.teacher_id,COALESCE(t.full_name,'حساب قدیمی / نامشخص') AS teacher_name, f.platform_fee_amount,f.teacher_net_amount,f.status AS financial_status FROM orders o LEFT JOIN platform_teachers t ON t.id=o.teacher_id LEFT JOIN order_financials f ON f.order_id=o.id ORDER BY COALESCE(o.paid_at,o.created_at) DESC LIMIT 100`).all();
+          const recentPayouts = await env.DB.prepare(`SELECT i.id,i.teacher_id,t.full_name AS teacher_name,i.amount,i.status,i.provider,i.provider_reference,i.failure_reason,i.created_at,i.paid_at,b.period_start,b.period_end FROM teacher_payout_items i LEFT JOIN platform_teachers t ON t.id=i.teacher_id LEFT JOIN teacher_payout_batches b ON b.id=i.batch_id ORDER BY i.created_at DESC LIMIT 100`).all();
+          return json({ok:true,settings:{platform_fee_basis_points:feeBps,payout_hold_days:Number(settings.payout_hold_days||3),payout_schedule:settings.payout_schedule||'weekly'},orders:orders||{},financials:financials||{},payouts:payouts.results||[],teachers:teachers.results||[],recentOrders:recentOrders.results||[],recentPayouts:recentPayouts.results||[],ledgerCount:Number(ledger?.count||0)},200,cors);
+        }
+        if (request.method === "POST" && url.pathname === "/api/admin/finance/settings") {
+          const body = await request.json().catch(() => ({}));
+          const fee = Number(body.platform_fee_basis_points);
+          const hold = Number(body.payout_hold_days);
+          const schedule = String(body.payout_schedule || 'weekly');
+          if (!Number.isInteger(fee) || fee < 0 || fee > 10000 || !Number.isInteger(hold) || hold < 0 || hold > 90 || !['weekly','daily','monthly'].includes(schedule)) return json({ok:false,error:'تنظیمات مالی نامعتبر است.'},400,cors);
+          const now = new Date().toISOString();
+          await env.DB.batch([
+            env.DB.prepare(`INSERT INTO financial_settings(setting_key,setting_value,updated_at) VALUES('platform_fee_basis_points',?,?) ON CONFLICT(setting_key) DO UPDATE SET setting_value=excluded.setting_value,updated_at=excluded.updated_at`).bind(String(fee),now),
+            env.DB.prepare(`INSERT INTO financial_settings(setting_key,setting_value,updated_at) VALUES('payout_hold_days',?,?) ON CONFLICT(setting_key) DO UPDATE SET setting_value=excluded.setting_value,updated_at=excluded.updated_at`).bind(String(hold),now),
+            env.DB.prepare(`INSERT INTO financial_settings(setting_key,setting_value,updated_at) VALUES('payout_schedule',?,?) ON CONFLICT(setting_key) DO UPDATE SET setting_value=excluded.setting_value,updated_at=excluded.updated_at`).bind(schedule,now)
+          ]);
+          return json({ok:true,message:'تنظیمات مالی ذخیره شد.'},200,cors);
+        }
         if (request.method === "GET" && url.pathname === "/api/admin/teacher-applications") {
-          const status = String(url.searchParams.get("status") || "pending");
-          const rows = await env.DB.prepare(`SELECT t.id,t.full_name,t.phone,t.email,t.username,t.education_history,t.education_degree,t.application_status,t.status,t.created_at,t.application_submitted_at, d.id AS document_id,d.document_type,d.original_filename,d.mime_type,d.file_size,d.verification_status,d.uploaded_at FROM platform_teachers t LEFT JOIN teacher_documents d ON d.teacher_id=t.id WHERE t.application_status=? ORDER BY t.created_at ASC,d.uploaded_at ASC`).bind(status).all();
+          const requestedStatus = String(url.searchParams.get("status") || "pending");
+          const allowedStatuses = new Set(["pending", "approved", "rejected", "all"]);
+          if (!allowedStatuses.has(requestedStatus)) return json({ok:false,error:"فیلتر وضعیت نامعتبر است."},400,cors);
+          const rows = await env.DB.prepare(`
+            SELECT
+              t.id,t.full_name,t.phone,t.email,t.username,t.education_history,t.education_degree,
+              t.application_status,t.status,t.created_at,t.application_submitted_at,t.approved_at,t.rejection_reason,
+              d.id AS document_id,d.document_type,d.original_filename,d.mime_type,d.file_size,
+              d.verification_status,d.uploaded_at,d.reviewer_note,d.reviewed_at
+            FROM platform_teachers t
+            LEFT JOIN teacher_documents d ON d.teacher_id=t.id
+            WHERE (? = 'all' OR t.application_status = ?)
+            ORDER BY
+              CASE t.application_status WHEN 'pending' THEN 0 WHEN 'rejected' THEN 1 ELSE 2 END,
+              t.created_at DESC,d.uploaded_at ASC
+          `).bind(requestedStatus,requestedStatus).all();
           const grouped = new Map();
-          for (const row of rows.results || []) { if(!grouped.has(row.id)) grouped.set(row.id,{id:row.id,fullName:row.full_name,phone:row.phone,email:row.email,username:row.username,educationHistory:row.education_history,educationDegree:row.education_degree,applicationStatus:row.application_status,status:row.status,createdAt:row.created_at,documents:[]}); if(row.document_id) grouped.get(row.id).documents.push({id:row.document_id,type:row.document_type,filename:row.original_filename,mimeType:row.mime_type,size:row.file_size,status:row.verification_status}); }
-          return json({ok:true,applications:[...grouped.values()]},200,cors);
+          for (const row of rows.results || []) {
+            if (!grouped.has(row.id)) grouped.set(row.id, {
+              id:row.id,fullName:row.full_name,phone:row.phone,email:row.email,username:row.username,
+              educationHistory:row.education_history,educationDegree:row.education_degree,
+              applicationStatus:row.application_status,status:row.status,createdAt:row.created_at,
+              applicationSubmittedAt:row.application_submitted_at,approvedAt:row.approved_at,
+              rejectionReason:row.rejection_reason,documents:[]
+            });
+            if (row.document_id) grouped.get(row.id).documents.push({
+              id:row.document_id,type:row.document_type,filename:row.original_filename,
+              mimeType:row.mime_type,size:row.file_size,status:row.verification_status,
+              uploadedAt:row.uploaded_at,reviewerNote:row.reviewer_note,reviewedAt:row.reviewed_at
+            });
+          }
+          // اطلاعات بانکی هر معلم از جدول موجود خوانده می‌شود؛ نام ستون‌ها
+          // با PRAGMA شناسایی می‌شوند تا با نسخه‌های مختلف جدول سازگار بماند.
+          const bankColumnsResult = await env.DB.prepare(`PRAGMA table_info(teacher_bank_accounts)`).all();
+          const bankColumnInfo = bankColumnsResult.results || [];
+          const bankColumns = bankColumnInfo.map(c => c.name).filter(n => /^[A-Za-z_][A-Za-z0-9_]*$/.test(String(n || "")));
+          const bankIdColumn = bankColumnInfo.find(c => Number(c.pk) === 1)?.name || ["id", "bank_account_id", "account_id"].find(n => bankColumns.includes(n));
+          if (bankColumns.includes("teacher_id")) {
+            const bankRows = await env.DB.prepare(`SELECT * FROM teacher_bank_accounts`).all();
+            for (const bank of bankRows.results || []) {
+              const teacher = grouped.get(bank.teacher_id);
+              if (teacher) {
+                if (!teacher.bankAccounts) teacher.bankAccounts = [];
+                bank.__accountId = bankIdColumn ? bank[bankIdColumn] : null;
+                teacher.bankAccounts.push(bank);
+              }
+            }
+          }
+          for (const teacher of grouped.values()) if (!teacher.bankAccounts) teacher.bankAccounts = [];
+          return json({ok:true,status:requestedStatus,applications:[...grouped.values()]},200,cors);
+        }
+        if (request.method === "POST" && url.pathname === "/api/admin/teacher-bank-accounts/review") {
+          const body = await request.json().catch(() => ({}));
+          const accountId = String(body.accountId || "").trim();
+          const decision = String(body.decision || "");
+          const note = String(body.note || "").trim().slice(0,1000);
+          if (!accountId || !["approve", "reject"].includes(decision)) return json({ok:false,error:"درخواست بررسی حساب بانکی نامعتبر است."},400,cors);
+          if (decision === "reject" && !note) return json({ok:false,error:"برای رد حساب بانکی، علت رد را وارد کنید."},400,cors);
+          const info = await env.DB.prepare(`PRAGMA table_info(teacher_bank_accounts)`).all();
+          const columns = (info.results || []).filter(c => /^[A-Za-z_][A-Za-z0-9_]*$/.test(String(c.name || "")));
+          const names = new Set(columns.map(c => c.name));
+          const idColumn = (columns.find(c => Number(c.pk) === 1)?.name) || ["id", "bank_account_id", "account_id"].find(n => names.has(n));
+          const statusColumn = ["verification_status", "status", "account_status"].find(n => names.has(n));
+          if (!idColumn || !statusColumn) return json({ok:false,error:"ساختار جدول حساب بانکی فیلد شناسه یا وضعیت قابل‌بررسی ندارد؛ ابتدا ساختار جدول باید اصلاح شود."},500,cors);
+          const account = await env.DB.prepare(`SELECT * FROM teacher_bank_accounts WHERE ${idColumn}=? LIMIT 1`).bind(accountId).first();
+          if (!account) return json({ok:false,error:"حساب بانکی پیدا نشد."},404,cors);
+          const now = new Date().toISOString();
+          const approvedValue = statusColumn === "verification_status" ? "verified" : "approved";
+          const updates = [[statusColumn, decision === "approve" ? approvedValue : "rejected"]];
+          if (names.has("verified_at")) updates.push(["verified_at", decision === "approve" ? now : null]);
+          for (const col of ["reviewed_at", "updated_at"]) if (names.has(col)) updates.push([col, now]);
+          for (const col of ["reviewer_note", "rejection_reason", "review_note"]) if (names.has(col)) updates.push([col, decision === "reject" ? note : (col === "reviewer_note" || col === "review_note" ? note : "")]);
+          for (const col of ["verified_by", "reviewed_by", "reviewer_id"]) if (names.has(col)) updates.push([col, admin.teacher_id || "legacy_owner"]);
+          const setSql = updates.map(([col]) => `${col}=?`).join(", ");
+          await env.DB.prepare(`UPDATE teacher_bank_accounts SET ${setSql} WHERE ${idColumn}=?`).bind(...updates.map(x => x[1]), accountId).run();
+          return json({ok:true,message:decision === "approve" ? "حساب بانکی تأیید شد." : "حساب بانکی رد شد."},200,cors);
         }
         if (request.method === "POST" && url.pathname === "/api/admin/teacher-applications/review") {
           const body = await request.json().catch(()=>({}));
@@ -303,6 +451,8 @@ const upload = await fetch(
           "/api/teacher/feedback",
           "/api/teacher/confirm-payment",
           "/api/teacher/student",
+          "/api/teacher/bank-account",
+          "/api/teacher/finance/overview",
         ]);
         if (!teacherSession.is_legacy_admin) {
           if (!independentlyAllowedExamApis.has(url.pathname)) {
@@ -313,7 +463,7 @@ const upload = await fetch(
             );
           }
  
-          if (url.pathname !== "/api/teacher/exams") {
+          if (url.pathname !== "/api/teacher/exams" && url.pathname !== "/api/teacher/bank-account" && url.pathname !== "/api/teacher/finance/overview") {
             let requestedExamId = Number(url.searchParams.get("examId") || 0);
             let ownedExam = null;
  
@@ -357,6 +507,127 @@ const upload = await fetch(
         }
       }
  
+ 
+ 
+      // گزارش درآمد و تسویه‌حساب شخصی معلم؛ شناسه فقط از نشست معتبر گرفته می‌شود.
+      // مدیر اصلی از پنل حسابداری مدیریتی استفاده می‌کند و این API برای او اطلاعات جمعی نمی‌دهد.
+      if (request.method === "GET" && url.pathname === "/api/teacher/finance/overview") {
+        if (!teacherSession || teacherSession.is_legacy_admin || !teacherSession.teacher_id) {
+          return json({ok:false,error:"این گزارش فقط برای حساب مستقل معلم در دسترس است."},403,cors);
+        }
+        const teacherId = String(teacherSession.teacher_id);
+        const now = new Date().toISOString();
+        try {
+          const [summary, payouts, payoutItems, recentOrders, ledger, bank] = await Promise.all([
+            env.DB.prepare(`
+              SELECT COUNT(*) AS order_count,
+                COALESCE(SUM(gross_amount),0) AS gross,
+                COALESCE(SUM(platform_fee_amount),0) AS platform_fee,
+                COALESCE(SUM(teacher_net_amount),0) AS net,
+                COALESCE(SUM(CASE WHEN status IN ('pending','held') AND (available_at IS NULL OR available_at>?) THEN teacher_net_amount ELSE 0 END),0) AS held,
+                COALESCE(SUM(CASE WHEN status IN ('pending','held','available') AND available_at<=? THEN teacher_net_amount ELSE 0 END),0) AS available
+              FROM order_financials WHERE teacher_id=?
+            `).bind(now,now,teacherId).first(),
+            env.DB.prepare(`
+              SELECT COALESCE(SUM(CASE WHEN status='paid' THEN amount ELSE 0 END),0) AS paid_out,
+                COALESCE(SUM(CASE WHEN status IN ('queued','pending','processing','approved') THEN amount ELSE 0 END),0) AS in_progress,
+                COUNT(*) AS payout_count
+              FROM teacher_payout_items WHERE teacher_id=?
+            `).bind(teacherId).first(),
+            env.DB.prepare(`
+              SELECT i.id,i.amount,i.status,i.provider_reference,i.failure_reason,i.created_at,i.paid_at,
+                b.period_start,b.period_end
+              FROM teacher_payout_items i
+              LEFT JOIN teacher_payout_batches b ON b.id=i.batch_id
+              WHERE i.teacher_id=? ORDER BY i.created_at DESC LIMIT 50
+            `).bind(teacherId).all(),
+            env.DB.prepare(`
+              SELECT f.order_id,o.name AS student_name,o.amount AS paid_amount,o.paid_at,
+                f.gross_amount,f.platform_fee_amount,f.teacher_net_amount,f.status AS financial_status,f.available_at
+              FROM order_financials f LEFT JOIN orders o ON o.id=f.order_id
+              WHERE f.teacher_id=? ORDER BY f.created_at DESC LIMIT 50
+            `).bind(teacherId).all(),
+            env.DB.prepare(`
+              SELECT entry_type,amount,description,created_at,order_id
+              FROM financial_ledger_entries WHERE teacher_id=? ORDER BY created_at DESC LIMIT 50
+            `).bind(teacherId).all(),
+            env.DB.prepare(`
+              SELECT bank_name,account_holder,iban,verification_status,reviewer_note,reviewed_at
+              FROM teacher_bank_accounts WHERE teacher_id=? ORDER BY created_at DESC LIMIT 1
+            `).bind(teacherId).first()
+          ]);
+          const sm = summary || {};
+          const po = payouts || {};
+          return json({
+            ok:true,
+            summary:{orderCount:Number(sm.order_count||0),gross:Number(sm.gross||0),platformFee:Number(sm.platform_fee||0),net:Number(sm.net||0),held:Number(sm.held||0),available:Number(sm.available||0)},
+            payouts:{paidOut:Number(po.paid_out||0),inProgress:Number(po.in_progress||0),count:Number(po.payout_count||0),items:payoutItems.results||[]},
+            recentOrders:recentOrders.results||[],
+            ledger:ledger.results||[],
+            bankAccount:bank||null,
+            generatedAt:now
+          },200,{...cors,"Cache-Control":"no-store, no-cache, must-revalidate"});
+        } catch (error) {
+          return json({ok:false,error:"گزارش مالی معلم فعلاً قابل دریافت نیست.",detail:String(error?.message||error).slice(0,250)},503,cors);
+        }
+      }
+ 
+      // ثبت یا ویرایش اطلاعات بانکی معلم؛ شناسه معلم فقط از نشست معتبر گرفته می‌شود.
+      if (request.method === "POST" && url.pathname === "/api/teacher/bank-account") {
+        const body = await request.json().catch(() => ({}));
+        const bankName = String(body.bankName || "").trim().slice(0,100);
+        const accountHolder = String(body.accountHolder || "").trim().slice(0,160);
+        const cardNumber = String(body.cardNumber || "").replace(/\D/g,"").slice(0,16);
+        const accountNumber = String(body.accountNumber || "").replace(/\s/g,"").slice(0,40);
+        const sheba = String(body.sheba || "").replace(/[\s-]/g,"").toUpperCase().replace(/^IR/,"").slice(0,24);
+        if (!bankName || !accountHolder || !/^\d{16}$/.test(cardNumber) || !/^\d{1,40}$/.test(accountNumber) || !/^\d{24}$/.test(sheba)) {
+          return json({ok:false,error:"نام بانک، نام صاحب حساب، شماره کارت ۱۶ رقمی، شماره حساب و شماره شبای ۲۴ رقمی همگی الزامی هستند."},400,cors);
+        }
+        const info = await env.DB.prepare("PRAGMA table_info(teacher_bank_accounts)").all();
+        const cols = info.results || [];
+        const names = new Set(cols.map(c => c.name));
+        if (!names.has("teacher_id")) return json({ok:false,error:"ساختار جدول حساب بانکی فاقد teacher_id است؛ ذخیره انجام نشد."},500,cors);
+        const aliases = {
+          bank_name: bankName, bank: bankName,
+          account_holder_name: accountHolder, account_name: accountHolder, holder_name: accountHolder, account_holder: accountHolder,
+          card_number: cardNumber, card_no: cardNumber,
+          account_number: accountNumber, bank_account_number: accountNumber, account_no: accountNumber,
+          sheba: sheba, iban: sheba, sheba_number: sheba, iban_number: sheba,
+          verification_status: "pending", status: "pending", account_status: "pending",
+          reviewer_note: "", review_note: "", rejection_reason: "",
+          verified_at: null, reviewed_at: null, verified_by: null, reviewed_by: null, reviewer_id: null,
+          updated_at: new Date().toISOString(), created_at: new Date().toISOString()
+        };
+        const idCol = cols.find(c => Number(c.pk) === 1);
+        const existing = await env.DB.prepare("SELECT * FROM teacher_bank_accounts WHERE teacher_id=? LIMIT 1").bind(teacherSession.teacher_id).first();
+        const values = [];
+        for (const c of cols) {
+          if (c.name === "teacher_id") values.push([c.name, teacherSession.teacher_id]);
+          else if (Object.prototype.hasOwnProperty.call(aliases,c.name)) {
+            const v = aliases[c.name];
+            if (v !== null && v !== "") values.push([c.name,v]);
+            else if (existing && c.name in existing && c.name !== "verified_at" && c.name !== "reviewed_at") values.push([c.name, existing[c.name]]);
+          } else if (!existing && Number(c.pk) === 1 && String(c.type||"").toUpperCase().includes("TEXT")) {
+            values.push([c.name, crypto.randomUUID()]);
+          }
+        }
+        const editable = new Set(["bank_name","bank","account_holder_name","account_name","holder_name","account_holder","card_number","card_no","account_number","bank_account_number","account_no","sheba","iban","sheba_number","iban_number"]);
+        const providedEditable = values.filter(([k,v]) => editable.has(k) && v !== "");
+        if (!providedEditable.length) return json({ok:false,error:"ستون‌های اطلاعات بانکی در جدول موجود با فیلدهای فرم سازگار نیستند؛ ساختار جدول باید بررسی شود."},500,cors);
+        if (existing) {
+          const updates = values.filter(([k]) => k !== "teacher_id" && k !== (idCol?.name) && k !== "created_at");
+          if (!updates.some(([k]) => ["verification_status","status","account_status"].includes(k))) {
+            return json({ok:false,error:"ستون وضعیت تأیید در جدول حساب بانکی پیدا نشد."},500,cors);
+          }
+          const set = updates.map(([k]) => `${k}=?`).join(",");
+          await env.DB.prepare(`UPDATE teacher_bank_accounts SET ${set} WHERE teacher_id=?`).bind(...updates.map(x=>x[1]),teacherSession.teacher_id).run();
+        } else {
+          const insertCols = values.map(([k])=>k);
+          const placeholders = insertCols.map(()=>"?").join(",");
+          await env.DB.prepare(`INSERT INTO teacher_bank_accounts (${insertCols.join(",")}) VALUES (${placeholders})`).bind(...values.map(x=>x[1])).run();
+        }
+        return json({ok:true,message:"اطلاعات بانکی ذخیره شد و برای تأیید مدیر در وضعیت انتظار بررسی قرار گرفت."},200,cors);
+      }
  
       // وضعیت عمومی فعال/غیرفعال معلم هوشمند برای کنترل تب دانش‌آموز
       // در صورت نبود تنظیم ذخیره‌شده، به‌صورت امن غیرفعال است.
@@ -4112,7 +4383,9 @@ const upload = await fetch(
                 amount,
                 status,
                 authority,
-                ref_id
+                ref_id,
+                teacher_id,
+                paid_at
               FROM orders
               WHERE id = ?
             `)
@@ -4258,6 +4531,10 @@ const upload = await fetch(
               orderId
             )
             .run();
+ 
+        if (Number(updateResult?.meta?.changes || 0) > 0) {
+          await recordOrderFinancials(env, {...order, paid_at: paidAt}, paidAt);
+        }
  
         if (
           Number(
@@ -6302,6 +6579,28 @@ const ALLOWED_ORIGINS = [
   "https://staging.azmoonmath.ir",
   "https://azmon-staging.hosseinkhorasani1.workers.dev",
 ];
+ 
+async function recordOrderFinancials(env, order, paidAt) {
+  const orderId = String(order?.id || "");
+  if (!orderId) return;
+  const existing = await env.DB.prepare(`SELECT order_id FROM order_financials WHERE order_id=?`).bind(orderId).first();
+  if (existing) return;
+  const settings = await env.DB.prepare(`SELECT setting_value FROM financial_settings WHERE setting_key='platform_fee_basis_points'`).first();
+  const feeBps = Math.max(0, Math.min(10000, Number(settings?.setting_value ?? 500) || 0));
+  const holdRow = await env.DB.prepare(`SELECT setting_value FROM financial_settings WHERE setting_key='payout_hold_days'`).first();
+  const holdDays = Math.max(0, Math.min(90, Number(holdRow?.setting_value ?? 3) || 0));
+  const gross = Math.max(0, Math.round(Number(order.amount) || 0));
+  const fee = Math.floor((gross * feeBps) / 10000);
+  const net = gross - fee;
+  const teacherId = String(order.teacher_id || 'legacy_owner');
+  const availableAt = new Date(Date.parse(paidAt) + holdDays * 86400000).toISOString();
+  await env.DB.batch([
+    env.DB.prepare(`INSERT OR IGNORE INTO order_financials(order_id,teacher_id,gross_amount,platform_fee_amount,teacher_net_amount,status,available_at,created_at,updated_at) VALUES(?,?,?,?,?,'held',?,?,?)`).bind(orderId,teacherId,gross,fee,net,availableAt,paidAt,paidAt),
+    env.DB.prepare(`INSERT OR IGNORE INTO financial_ledger_entries(id,teacher_id,order_id,entry_type,amount,description,idempotency_key,created_at) VALUES(?,?,?,?,?,?,?,?)`).bind(crypto.randomUUID(),teacherId,orderId,'order_gross',gross,'دریافت ناخالص سفارش '+orderId,'order:'+orderId+':gross',paidAt),
+    env.DB.prepare(`INSERT OR IGNORE INTO financial_ledger_entries(id,teacher_id,order_id,entry_type,amount,description,idempotency_key,created_at) VALUES(?,?,?,?,?,?,?,?)`).bind(crypto.randomUUID(),teacherId,orderId,'platform_fee',fee,'سهم ۵ درصدی پلتفرم از سفارش '+orderId,'order:'+orderId+':platform_fee',paidAt),
+    env.DB.prepare(`INSERT OR IGNORE INTO financial_ledger_entries(id,teacher_id,order_id,entry_type,amount,description,idempotency_key,created_at) VALUES(?,?,?,?,?,?,?,?)`).bind(crypto.randomUUID(),teacherId,orderId,'teacher_net',net,'سهم خالص معلم از سفارش '+orderId,'order:'+orderId+':teacher_net',paidAt)
+  ]);
+}
  
 function getCorsHeaders(origin) {
   const headers = {
