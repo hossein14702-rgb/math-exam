@@ -3,165 +3,240 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>درخواست معلمان | مدیریت</title>
+<title>مدیریت معلمان</title>
 <style>
 *{box-sizing:border-box}
-body{font-family:tahoma,Arial,sans-serif;background:#f3f6fb;padding:14px;color:#172033;line-height:1.9}
-.wrap{max-width:900px;margin:auto}
-.item{background:#fff;border-radius:14px;padding:16px;margin:14px 0;box-shadow:0 4px 18px #0001}
-h2{font-size:21px}
-h3{margin:0 0 10px;font-size:18px}
-h4{margin:14px 0 6px}
-button,a{display:inline-block;padding:9px 13px;margin:5px 3px;border:0;border-radius:8px;background:#1769d2;color:#fff;text-decoration:none;font:inherit;cursor:pointer}
+body{font-family:tahoma,Arial,sans-serif;background:#f3f6fb;padding:14px;color:#172033;line-height:1.9;margin:0}
+.wrap{max-width:1000px;margin:auto}
+h2{font-size:21px;margin:8px 0 14px}
+.toolbar,.filters,.stats,.actions{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.toolbar{background:#fff;border-radius:14px;padding:12px;box-shadow:0 3px 14px #0000000a}
+input,select{font:inherit;padding:10px 12px;border:1px solid #ccd4e0;border-radius:9px;background:#fff;min-width:0}
+#search{flex:1;min-width:190px}
+button,a{display:inline-block;padding:9px 13px;border:0;border-radius:8px;background:#1769d2;color:#fff;text-decoration:none;font:inherit;cursor:pointer}
 button:disabled{opacity:.55;cursor:wait}
+button.active{background:#123b70;box-shadow:inset 0 0 0 2px #8db9ef}
 .reject{background:#b42318}
 .muted{color:#64748b;font-size:13px}
-.info{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:8px;margin:10px 0}
-.field{background:#f7f9fc;border:1px solid #e6ebf2;border-radius:9px;padding:9px 11px;overflow-wrap:anywhere}
+.stats{margin:12px 0}
+.stat{background:#fff;border:1px solid #e6ebf2;border-radius:10px;padding:8px 12px;min-width:125px;flex:1}
+.stat b{display:block;font-size:20px}
+.item{background:#fff;border-radius:14px;padding:16px;margin:14px 0;box-shadow:0 4px 18px #0000000d}
+h3{margin:0 0 10px;font-size:18px}
+h4{margin:14px 0 6px}
+.info{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:8px;margin:10px 0}
+.field{background:#f7f9fc;border:1px solid #e6ebf2;border-radius:9px;padding:9px 11px;overflow-wrap:anywhere;white-space:pre-wrap}
 .field b{display:block;color:#526078;font-size:12px;font-weight:normal}
 .field span{display:block;font-size:14px}
 .documents{border-top:1px solid #e6ebf2;margin-top:12px;padding-top:8px}
 .doc{background:#f8fafc;border:1px solid #e6ebf2;border-radius:9px;padding:10px;margin:8px 0;overflow-wrap:anywhere}
-input{display:block;padding:10px;border:1px solid #ccd4e0;border-radius:8px;width:100%;margin:12px 0}
-.actions{display:flex;flex-wrap:wrap;gap:6px}
-#list{margin-top:12px}
+.doc a{margin-top:7px}
+.bank{border-top:1px solid #e6ebf2;margin-top:12px;padding-top:8px}
+.bank-account{background:#f8fafc;border:1px solid #e6ebf2;border-radius:9px;padding:10px;margin:8px 0;overflow-wrap:anywhere}
+.bank-account .actions{margin-top:8px}
+.bank-status{display:inline-block;border-radius:20px;padding:2px 10px;background:#eef2f7;color:#334155;font-size:12px;margin-right:6px}
+.note{width:100%;margin:8px 0}
+.status{display:inline-block;border-radius:20px;padding:2px 10px;background:#eef2f7;color:#334155;font-size:12px;margin-right:6px}
+.empty,.error{background:#fff;border-radius:12px;padding:16px;margin-top:12px}
+.error{color:#b42318}
+@media(max-width:560px){body{padding:9px}.item{padding:12px}.toolbar{align-items:stretch}.toolbar button{flex:1}}
 </style>
 </head>
 <body>
 <div class="wrap">
-  <h2>درخواست‌های ثبت‌نام معلمان</h2>
-  <button id="refresh" type="button">بروزرسانی درخواست‌ها</button>
-  <div id="list">در حال دریافت درخواست‌ها...</div>
+  <h2>مدیریت معلمان</h2>
+  <div class="toolbar">
+    <button id="teachersTab" type="button" class="active">مدیریت معلمان</button>
+    <button id="financeTab" type="button">حسابداری و امور مالی</button>
+    <input id="search" type="search" placeholder="جست‌وجو: نام، موبایل، ایمیل یا نام کاربری" autocomplete="off">
+    <button id="refresh" type="button">بروزرسانی</button>
+  </div>
+  <section id="teachersPanel">
+  <div class="stats" id="stats"></div>
+  <div class="filters" id="filters" aria-label="فیلتر وضعیت">
+    <button type="button" class="active" data-status="all">همه معلمان</button>
+    <button type="button" data-status="pending">در انتظار بررسی</button>
+    <button type="button" data-status="approved">تأییدشده‌ها</button>
+    <button type="button" data-status="rejected">ردشده‌ها</button>
+  </div>
+  <div id="list" class="muted">در حال دریافت اطلاعات...</div>
+  </section>
+  <section id="financePanel" hidden>
+    <div class="toolbar" style="margin:12px 0"><button id="financeRefresh" type="button">بروزرسانی حسابداری</button><span class="muted">گزارش بر اساس سفارش‌های پرداخت‌شده و رکوردهای مالی ثبت‌شده</span></div>
+    <div class="stats" id="financeStats"></div>
+    <h3>تنظیمات مالی</h3>
+    <div class="item"><div class="info">
+      <label>سهم سایت (درصد)<input id="feePercent" type="number" min="0" max="100" step="0.01"></label>
+      <label>مهلت آزادسازی وجه (روز)<input id="holdDays" type="number" min="0" max="90"></label>
+      <label>برنامه تسویه<select id="payoutSchedule"><option value="weekly">هفتگی</option><option value="daily">روزانه</option><option value="monthly">ماهانه</option></select></label>
+    </div><button id="saveFinanceSettings" type="button">ذخیره تنظیمات</button><p class="muted">تغییر درصد فقط روی پرداخت‌های موفق آینده اعمال می‌شود؛ سوابق قبلی بازنویسی نمی‌شوند.</p></div>
+    <h3>مانده و درآمد معلمان</h3><div id="teacherBalances" class="item">در حال بارگذاری...</div>
+    <h3>آخرین دریافتی‌ها</h3><div id="financeOrders" class="item">در حال بارگذاری...</div>
+    <h3>پرداختی‌ها و تسویه‌های ثبت‌شده</h3><div id="financePayouts" class="item">در حال بارگذاری...</div>
+    <p class="muted">در این نسخه گزارش و ثبت درآمد فعال است. انتقال وجه به حساب بانکی هنوز خودکار نیست و تا اتصال سرویس پرداخت/تسویه، پرداخت معلم باید خارج از سامانه انجام و پس از افزودن گردش کار امن، ثبت شود.</p>
+  </section>
 </div>
 <script>
 (function(){
 'use strict';
 const list=document.getElementById('list');
- 
-function node(tag,text){
-  const el=document.createElement(tag);
-  if(text!==undefined)el.textContent=String(text);
-  return el;
-}
+const stats=document.getElementById('stats');
+const search=document.getElementById('search');
+let teachers=[];
+let activeStatus='all';
+function node(tag,text){const el=document.createElement(tag);if(text!==undefined)el.textContent=String(text);return el;}
 function value(v){return v===null||v===undefined||String(v).trim()===''?'—':String(v);}
-function dateValue(v){
-  if(!v)return '—';
-  const d=new Date(v);
-  if(Number.isNaN(d.getTime()))return value(v);
-  return new Intl.DateTimeFormat('fa-IR',{dateStyle:'medium',timeStyle:'short'}).format(d);
+function dateValue(v){if(!v)return '—';const d=new Date(v);if(Number.isNaN(d.getTime()))return value(v);return new Intl.DateTimeFormat('fa-IR',{dateStyle:'medium',timeStyle:'short'}).format(d);}
+function field(parent,label,val){const box=node('div');box.className='field';box.append(node('b',label),node('span',value(val)));parent.append(box);}
+function statusName(s){return ({pending:'در انتظار بررسی',approved:'تأیید شده',rejected:'رد شده'})[s]||value(s);}
+function documentType(t){return ({profile_photo:'تصویر پرسنلی',education_certificate:'مدرک تحصیلی',identity:'مدرک هویتی'})[t]||value(t);}
+function documentStatus(s){return ({pending:'در انتظار بررسی',approved:'تأیید شده',rejected:'رد شده'})[s]||value(s);}
+function bankStatus(s){return ({pending:'در انتظار تأیید',unverified:'در انتظار تأیید',approved:'تأیید شده',verified:'تأیید شده',rejected:'رد شده'})[s]||value(s);}
+function bankLabel(k){return ({bank_name:'نام بانک',bank:'نام بانک',account_holder_name:'نام صاحب حساب',account_name:'نام صاحب حساب',card_number:'شماره کارت',card_no:'شماره کارت',account_number:'شماره حساب',account_no:'شماره حساب',bank_account_number:'شماره حساب',sheba:'شماره شبا',iban:'شماره شبا',sheba_number:'شماره شبا',iban_number:'شماره شبا',account_holder:'نام صاحب حساب',holder_name:'نام صاحب حساب',branch_name:'نام شعبه',branch_code:'کد شعبه',verification_status:'وضعیت تأیید',status:'وضعیت',reviewer_note:'یادداشت مدیر',rejection_reason:'علت رد',verified_at:'زمان تأیید',reviewed_at:'زمان بررسی',created_at:'تاریخ ثبت',updated_at:'آخرین بروزرسانی'})[k]||k;}
+async function json(response){const data=await response.json().catch(()=>({}));if(!response.ok)throw new Error(data.error||'خطای سرور ('+response.status+')');return data;}
+function renderStats(){
+  const counts={all:teachers.length,pending:0,approved:0,rejected:0};
+  teachers.forEach(t=>{if(Object.prototype.hasOwnProperty.call(counts,t.applicationStatus))counts[t.applicationStatus]++;});
+  stats.replaceChildren();
+  [['مجموع معلمان',counts.all],['در انتظار بررسی',counts.pending],['تأییدشده',counts.approved],['ردشده',counts.rejected]].forEach(([label,n])=>{const box=node('div');box.className='stat';box.append(node('span',label),node('b',n.toLocaleString('fa-IR')));stats.append(box);});
 }
-function field(parent,label,val){
-  const box=node('div');box.className='field';
-  box.append(node('b',label),node('span',value(val)));
-  parent.append(box);
-}
-function documentType(type){
-  const names={
-    profile_photo:'تصویر پرسنلی',
-    education_certificate:'مدرک تحصیلی',
-    identity:'مدرک هویتی'
-  };
-  return names[type]||value(type);
-}
-function documentStatus(status){
-  const names={pending:'در انتظار بررسی',approved:'تأیید شده',rejected:'رد شده'};
-  return names[status]||value(status);
-}
-async function json(response){
-  const data=await response.json().catch(()=>({}));
-  if(!response.ok)throw new Error(data.error||'خطای سرور ('+response.status+')');
-  return data;
-}
-async function load(){
-  list.textContent='در حال دریافت...';
-  try{
-    const response=await fetch('/api/admin/teacher-applications?status=pending',{credentials:'include',cache:'no-store'});
-    const data=await json(response);
-    list.replaceChildren();
-    if(!Array.isArray(data.applications)||!data.applications.length){
-      list.textContent='درخواست در انتظار بررسی وجود ندارد.';
-      return;
-    }
-    for(const a of data.applications){
-      const card=node('section');card.className='item';
-      card.append(node('h3',value(a.fullName)==='—'?'بدون نام':a.fullName));
- 
-      const info=node('div');info.className='info';
-      field(info,'شماره موبایل',a.phone);
-      field(info,'ایمیل',a.email);
-      field(info,'نام کاربری',a.username);
-      field(info,'مدرک / مقطع تحصیلی',a.educationDegree);
-      field(info,'سوابق تحصیلی',a.educationHistory);
-      field(info,'وضعیت درخواست',a.applicationStatus);
-      field(info,'وضعیت حساب',a.status);
-      field(info,'تاریخ ثبت‌نام',dateValue(a.createdAt));
-      field(info,'تاریخ ارسال مدارک',dateValue(a.applicationSubmittedAt));
-      card.append(info);
- 
-      const docs=node('div');docs.className='documents';
-      docs.append(node('h4','مدارک و تصویر پرسنلی'));
-      if(!Array.isArray(a.documents)||!a.documents.length){
-        docs.append(node('p','هنوز مدرکی بارگذاری نشده است.'));
-      }else{
-        for(const doc of a.documents){
-          const item=node('div');item.className='doc';
-          item.append(node('strong',documentType(doc.type)));
-          item.append(node('div','نام فایل: '+value(doc.filename)));
-          item.append(node('div','حجم: '+(Math.round((Number(doc.size)||0)/1024))+' کیلوبایت'));
-          item.append(node('div','نوع فایل: '+value(doc.mimeType)));
-          item.append(node('div','وضعیت بررسی: '+documentStatus(doc.status)));
-          const link=node('a','مشاهده / دریافت مدرک');
-          link.href='/api/admin/teacher-document?id='+encodeURIComponent(doc.id||'');
-          link.target='_blank';link.rel='noopener';
-          item.append(link);
-          docs.append(item);
-        }
+function render(){
+  list.replaceChildren();
+  const q=search.value.trim().toLocaleLowerCase();
+  const filtered=teachers.filter(t=>{
+    const statusOk=activeStatus==='all'||t.applicationStatus===activeStatus;
+    const hay=[t.fullName,t.phone,t.email,t.username,t.educationDegree,t.educationHistory].join(' ').toLocaleLowerCase();
+    return statusOk&&(!q||hay.includes(q));
+  });
+  if(!filtered.length){const empty=node('div','موردی با این فیلتر یا عبارت جست‌وجو پیدا نشد.');empty.className='empty';list.append(empty);return;}
+  filtered.forEach(a=>{
+    const card=node('section');card.className='item';
+    const heading=node('h3',value(a.fullName)==='—'?'بدون نام':a.fullName);
+    heading.append(node('span',statusName(a.applicationStatus)));heading.lastChild.className='status';card.append(heading);
+    const info=node('div');info.className='info';
+    field(info,'شماره موبایل',a.phone);field(info,'ایمیل',a.email);field(info,'نام کاربری',a.username);
+    field(info,'مدرک / مقطع تحصیلی',a.educationDegree);field(info,'سوابق تحصیلی',a.educationHistory);
+    field(info,'وضعیت حساب',a.status);field(info,'تاریخ ثبت‌نام',dateValue(a.createdAt));
+    field(info,'تاریخ ارسال مدارک',dateValue(a.applicationSubmittedAt));field(info,'تاریخ تأیید',dateValue(a.approvedAt));
+    card.append(info);
+    if(a.rejectionReason){const reason=node('div','دلیل رد درخواست: '+a.rejectionReason);reason.className='doc';card.append(reason);}
+    const docs=node('div');docs.className='documents';docs.append(node('h4','مدارک و تصویر پرسنلی'));
+    if(!Array.isArray(a.documents)||!a.documents.length)docs.append(node('p','هنوز مدرکی بارگذاری نشده است.'));
+    else a.documents.forEach(doc=>{
+      const item=node('div');item.className='doc';
+      item.append(node('strong',documentType(doc.type)));
+      item.append(node('div','نام فایل: '+value(doc.filename)));
+      item.append(node('div','حجم: '+Math.round((Number(doc.size)||0)/1024).toLocaleString('fa-IR')+' کیلوبایت'));
+      item.append(node('div','نوع فایل: '+value(doc.mimeType)));
+      item.append(node('div','وضعیت بررسی: '+documentStatus(doc.status)));
+      if(doc.reviewerNote)item.append(node('div','یادداشت بررسی مدرک: '+doc.reviewerNote));
+      item.append(node('div','تاریخ بارگذاری: '+dateValue(doc.uploadedAt)));
+      const link=node('a','مشاهده / دریافت مدرک');link.href='/api/admin/teacher-document?id='+encodeURIComponent(doc.id||'');link.target='_blank';link.rel='noopener';item.append(link);docs.append(item);
+    });
+    card.append(docs);
+    const bankSection=node('div');bankSection.className='bank';bankSection.append(node('h4','اطلاعات بانکی و تأیید حساب'));
+    if(!Array.isArray(a.bankAccounts)||!a.bankAccounts.length){bankSection.append(node('p','برای این معلم اطلاعات بانکی ثبت‌شده‌ای پیدا نشد.'));}
+    else a.bankAccounts.forEach(bank=>{
+      const box=node('div');box.className='bank-account';
+      const status=bank.verification_status||bank.status||bank.account_status;
+      const title=node('strong','وضعیت حساب: '+bankStatus(status));title.className='bank-status';box.append(title);
+      const fields=node('div');fields.className='info';
+      Object.entries(bank).forEach(([key,val])=>{
+        if(['__accountId','id','bank_account_id','account_id','teacher_id','verification_status','status','account_status','created_at','updated_at','verified_at','reviewed_at','verified_by','reviewed_by','reviewer_id','reviewer_note','review_note','rejection_reason'].includes(key))return;
+        if(val!==null&&val!==undefined&&String(val).trim()!=='')field(fields,bankLabel(key),val);
+      });
+      box.append(fields);
+      if(bank.rejection_reason||bank.reviewer_note||bank.review_note)box.append(node('div','یادداشت بررسی: '+(bank.rejection_reason||bank.reviewer_note||bank.review_note)));
+      if(bank.verified_at||bank.reviewed_at)box.append(node('div','تاریخ بررسی: '+dateValue(bank.verified_at||bank.reviewed_at)));
+      if(status!=='approved'&&status!=='verified'&&status!=='rejected'){
+        const note=node('input');note.className='note';note.type='text';note.placeholder='یادداشت مدیر / علت رد (برای رد الزامی است)';
+        const actions=node('div');actions.className='actions';
+        const approve=node('button','تأیید حساب بانکی');approve.type='button';approve.addEventListener('click',()=>reviewBank(bank.__accountId||bank.id||bank.bank_account_id||bank.account_id,'approve',note.value,approve));
+        const reject=node('button','رد اطلاعات بانکی');reject.type='button';reject.className='reject';reject.addEventListener('click',()=>reviewBank(bank.__accountId||bank.id||bank.bank_account_id||bank.account_id,'reject',note.value,reject));
+        actions.append(approve,reject);box.append(note,actions);
       }
-      card.append(docs);
- 
-      const note=node('input');
-      note.type='text';
-      note.placeholder='یادداشت مدیر / دلیل رد درخواست';
-      note.setAttribute('aria-label','یادداشت مدیر');
- 
+      bankSection.append(box);
+    });
+    card.append(bankSection);
+    if(a.applicationStatus==='pending'){
+      const note=node('input');note.className='note';note.type='text';note.placeholder='یادداشت مدیر / دلیل رد درخواست';note.setAttribute('aria-label','یادداشت مدیر');
       const actions=node('div');actions.className='actions';
-      const approve=node('button','تأیید معلم');approve.type='button';
-      approve.addEventListener('click',()=>review(a.id,'approve',note.value,approve,card));
-      const reject=node('button','رد درخواست');reject.type='button';reject.className='reject';
-      reject.addEventListener('click',()=>review(a.id,'reject',note.value,reject,card));
-      actions.append(approve,reject);
-      card.append(note,actions);
-      list.append(card);
+      const approve=node('button','تأیید معلم');approve.type='button';approve.addEventListener('click',()=>review(a.id,'approve',note.value,approve));
+      const reject=node('button','رد درخواست');reject.type='button';reject.className='reject';reject.addEventListener('click',()=>review(a.id,'reject',note.value,reject));
+      actions.append(approve,reject);card.append(note,actions);
     }
-  }catch(error){
-    list.textContent='خطا در دریافت درخواست‌ها: '+error.message;
-  }
+    list.append(card);
+  });
 }
-async function review(teacherId,decision,note,button,card){
-  if(decision==='reject'&&!note.trim()){
-    alert('لطفاً دلیل رد درخواست را وارد کنید.');
-    return;
-  }
+async function review(teacherId,decision,note,button){
+  if(decision==='reject'&&!note.trim()){alert('لطفاً دلیل رد درخواست را وارد کنید.');return;}
+  const promptText=decision==='approve'?'از تأیید این معلم مطمئن هستید؟':'از رد این درخواست مطمئن هستید؟';
+  if(!confirm(promptText))return;
   button.disabled=true;
   try{
-    const response=await fetch('/api/admin/teacher-applications/review',{
-      method:'POST',
-      headers:{'Content-Type':'application/json'},
-      credentials:'include',
-      body:JSON.stringify({teacherId:teacherId,decision:decision,note:note})
-    });
-    const data=await json(response);
-    const result=node('p',data.message||'عملیات انجام شد.');
-    card.append(result);
-    card.querySelectorAll('button').forEach(b=>b.disabled=true);
-  }catch(error){
-    card.append(node('p','خطا: '+error.message));
-    button.disabled=false;
-  }
+    const response=await fetch('/api/admin/teacher-applications/review',{method:'POST',headers:{'Content-Type':'application/json'},credentials:'include',body:JSON.stringify({teacherId,decision,note})});
+    const data=await json(response);alert(data.message||'عملیات انجام شد.');await load();
+  }catch(error){alert('خطا: '+error.message);button.disabled=false;}
+}
+async function reviewBank(accountId,decision,note,button){
+  if(!accountId){alert('شناسه حساب بانکی در اطلاعات دریافتی وجود ندارد.');return;}
+  if(decision==='reject'&&!note.trim()){alert('لطفاً علت رد اطلاعات بانکی را وارد کنید.');return;}
+  if(!confirm(decision==='approve'?'از تأیید این حساب بانکی مطمئن هستید؟':'از رد این حساب بانکی مطمئن هستید؟'))return;
+  button.disabled=true;
+  try{
+    const response=await fetch('/api/admin/teacher-bank-accounts/review',{method:'POST',headers:{'Content-Type':'application/json'},credentials:'include',body:JSON.stringify({accountId,decision,note})});
+    const data=await json(response);alert(data.message||'عملیات انجام شد.');await load();
+  }catch(error){alert('خطا: '+error.message);button.disabled=false;}
+}
+async function load(){
+  list.textContent='در حال دریافت اطلاعات معلمان...';
+  try{
+    const data=await json(await fetch('/api/admin/teacher-applications?status=all',{credentials:'include',cache:'no-store'}));
+    teachers=Array.isArray(data.applications)?data.applications:[];renderStats();render();
+  }catch(error){list.replaceChildren();const e=node('div','خطا در دریافت اطلاعات: '+error.message);e.className='error';list.append(e);}
 }
 document.getElementById('refresh').addEventListener('click',load);
+search.addEventListener('input',render);
+document.getElementById('filters').addEventListener('click',event=>{
+  const button=event.target.closest('button[data-status]');if(!button)return;
+  activeStatus=button.dataset.status;
+  document.querySelectorAll('#filters button').forEach(b=>b.classList.toggle('active',b===button));
+  render();
+});
+async function loadFinance(){
+  const statsEl=document.getElementById('financeStats');
+  statsEl.textContent='در حال دریافت گزارش مالی...';
+  try{
+    const d=await json(await fetch('/api/admin/finance/overview',{credentials:'include',cache:'no-store'}));
+    const money=n=>(Number(n)||0).toLocaleString('fa-IR')+' تومان';
+    const stat=(label,val)=>{const x=node('div');x.className='stat';x.append(node('span',label),node('b',money(val)));statsEl.append(x);};
+    statsEl.replaceChildren();
+    stat('کل پرداخت‌های موفق',d.orders.received);stat('درآمد ناخالص ثبت‌شده',d.financials.gross);stat('سهم سایت',d.financials.platform_fee);stat('سهم معلمان',d.financials.teacher_net);stat('موجودی در انتظار آزادسازی',d.financials.held);stat('موجودی قابل تسویه',d.financials.available);
+    document.getElementById('feePercent').value=(Number(d.settings.platform_fee_basis_points)/100).toFixed(2);
+    document.getElementById('holdDays').value=d.settings.payout_hold_days;
+    document.getElementById('payoutSchedule').value=d.settings.payout_schedule;
+    const balances=document.getElementById('teacherBalances');balances.replaceChildren();
+    if(!d.teachers.length)balances.textContent='هنوز درآمدی برای معلمان ثبت نشده است.';
+    d.teachers.forEach(t=>{const x=node('div');x.className='doc';x.append(node('strong',value(t.full_name)),node('div','تعداد سفارش: '+Number(t.order_count||0).toLocaleString('fa-IR')),node('div','ناخالص: '+money(t.gross)+' | سهم سایت: '+money(t.platform_fee)),node('div','سهم معلم: '+money(t.net)),node('div','قابل تسویه: '+money(t.available)+' | در انتظار: '+money(t.held)));balances.append(x);});
+    const orders=document.getElementById('financeOrders');orders.replaceChildren();
+    if(!d.recentOrders.length)orders.textContent='سفارشی ثبت نشده است.';
+    d.recentOrders.forEach(o=>{const x=node('div');x.className='doc';x.append(node('strong','سفارش '+o.id),node('div','خریدار: '+value(o.name)+' | معلم: '+value(o.teacher_name)),node('div','مبلغ: '+money(o.amount)+' | وضعیت: '+value(o.status)),node('div','سهم سایت: '+money(o.platform_fee_amount)+' | سهم معلم: '+money(o.teacher_net_amount)),node('div','کد پیگیری: '+value(o.ref_id)+' | تاریخ پرداخت: '+dateValue(o.paid_at)));orders.append(x);});
+    const payouts=document.getElementById('financePayouts');payouts.replaceChildren();
+    if(!d.recentPayouts.length)payouts.textContent='هنوز پرداخت یا تسویه‌ای ثبت نشده است.';
+    d.recentPayouts.forEach(p=>{const x=node('div');x.className='doc';x.append(node('strong',value(p.teacher_name)+' — '+money(p.amount)),node('div','وضعیت: '+value(p.status)+' | بازه: '+value(p.period_start)+' تا '+value(p.period_end)),node('div','شناسه پیگیری: '+value(p.provider_reference)+' | تاریخ پرداخت: '+dateValue(p.paid_at)),node('div',value(p.failure_reason)));payouts.append(x);});
+  }catch(e){statsEl.textContent='خطا در دریافت حسابداری: '+e.message;}
+}
+document.getElementById('teachersTab').addEventListener('click',()=>{document.getElementById('teachersPanel').hidden=false;document.getElementById('financePanel').hidden=true;document.getElementById('teachersTab').classList.add('active');document.getElementById('financeTab').classList.remove('active');});
+document.getElementById('financeTab').addEventListener('click',()=>{document.getElementById('teachersPanel').hidden=true;document.getElementById('financePanel').hidden=false;document.getElementById('financeTab').classList.add('active');document.getElementById('teachersTab').classList.remove('active');loadFinance();});
+document.getElementById('financeRefresh').addEventListener('click',loadFinance);
+document.getElementById('saveFinanceSettings').addEventListener('click',async()=>{
+  const fee=Number(document.getElementById('feePercent').value);const hold=Number(document.getElementById('holdDays').value);const schedule=document.getElementById('payoutSchedule').value;
+  if(!Number.isFinite(fee)||fee<0||fee>100||!Number.isInteger(hold)||hold<0||hold>90){alert('درصد سهم سایت یا مهلت تسویه نامعتبر است.');return;}
+  const b=document.getElementById('saveFinanceSettings');b.disabled=true;
+  try{const r=await json(await fetch('/api/admin/finance/settings',{method:'POST',credentials:'include',headers:{'Content-Type':'application/json'},body:JSON.stringify({platform_fee_basis_points:Math.round(fee*100),payout_hold_days:hold,payout_schedule:schedule})}));alert(r.message||'ذخیره شد');await loadFinance();}catch(e){alert('خطا: '+e.message);}finally{b.disabled=false;}
+});
 load();
 })();
 </script>
 </body>
-</html>
+  </html>
