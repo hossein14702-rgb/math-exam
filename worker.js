@@ -197,6 +197,71 @@ const upload = await fetch(
           const recentPayouts = await env.DB.prepare(`SELECT i.id,i.teacher_id,t.full_name AS teacher_name,i.amount,i.status,i.provider,i.provider_reference,i.failure_reason,i.created_at,i.paid_at,b.period_start,b.period_end FROM teacher_payout_items i LEFT JOIN platform_teachers t ON t.id=i.teacher_id LEFT JOIN teacher_payout_batches b ON b.id=i.batch_id ORDER BY i.created_at DESC LIMIT 100`).all();
           return json({ok:true,settings:{platform_fee_basis_points:feeBps,payout_hold_days:Number(settings.payout_hold_days||3),payout_schedule:settings.payout_schedule||'weekly'},orders:orders||{},financials:financials||{},payouts:payouts.results||[],teachers:teachers.results||[],recentOrders:recentOrders.results||[],recentPayouts:recentPayouts.results||[],ledgerCount:Number(ledger?.count||0)},200,cors);
         }
+        if (request.method === "GET" && url.pathname === "/api/admin/finance/payout-list") {
+          const now = new Date().toISOString();
+          const [teacherRows, bankRows, settingsRows] = await Promise.all([
+            env.DB.prepare(`
+              SELECT t.id,t.full_name,t.phone,
+                COUNT(CASE WHEN f.status IN ('pending','held','available') AND f.available_at<=? THEN f.order_id END) AS ready_order_count,
+                COALESCE(SUM(CASE WHEN f.status IN ('pending','held','available') AND f.available_at<=? THEN f.gross_amount ELSE 0 END),0) AS ready_gross,
+                COALESCE(SUM(CASE WHEN f.status IN ('pending','held','available') AND f.available_at<=? THEN f.platform_fee_amount ELSE 0 END),0) AS ready_platform_fee,
+                COALESCE(SUM(CASE WHEN f.status IN ('pending','held','available') AND f.available_at<=? THEN f.teacher_net_amount ELSE 0 END),0) AS ready_amount,
+                COUNT(CASE WHEN f.status IN ('pending','held') AND (f.available_at IS NULL OR f.available_at>?) THEN f.order_id END) AS held_order_count,
+                COALESCE(SUM(CASE WHEN f.status IN ('pending','held') AND (f.available_at IS NULL OR f.available_at>?) THEN f.teacher_net_amount ELSE 0 END),0) AS held_amount
+              FROM platform_teachers t
+              LEFT JOIN order_financials f ON f.teacher_id=t.id
+              GROUP BY t.id,t.full_name,t.phone
+              HAVING ready_amount>0 OR held_amount>0
+              ORDER BY ready_amount DESC, t.full_name ASC
+            `).bind(now,now,now,now,now,now).all(),
+            env.DB.prepare(`
+              SELECT teacher_id,bank_name,account_holder,iban,account_number,card_number,
+                verification_status,reviewer_note,reviewed_at,created_at
+              FROM teacher_bank_accounts
+              ORDER BY created_at DESC
+            `).all(),
+            env.DB.prepare(`SELECT setting_key,setting_value FROM financial_settings`).all()
+          ]);
+          const latestBank = new Map();
+          for (const bank of bankRows.results || []) {
+            if (!latestBank.has(bank.teacher_id)) latestBank.set(bank.teacher_id, bank);
+          }
+          const teachers = (teacherRows.results || []).map(t => {
+            const bank = latestBank.get(t.id) || null;
+            const bankVerified = !!bank && ["verified","approved"].includes(String(bank.verification_status || "").toLowerCase());
+            return {
+              teacherId:t.id, fullName:t.full_name, phone:t.phone,
+              readyOrderCount:Number(t.ready_order_count||0),
+              readyGross:Number(t.ready_gross||0),
+              platformFee:Number(t.ready_platform_fee||0),
+              readyAmount:Number(t.ready_amount||0),
+              heldOrderCount:Number(t.held_order_count||0),
+              heldAmount:Number(t.held_amount||0),
+              bank:bank ? {
+                bankName:bank.bank_name, accountHolder:bank.account_holder,
+                iban:bank.iban, accountNumber:bank.account_number,
+                cardNumber:bank.card_number, status:bank.verification_status,
+                reviewerNote:bank.reviewer_note, reviewedAt:bank.reviewed_at
+              } : null,
+              payoutEligible:bankVerified && Number(t.ready_amount||0)>0,
+              blockReason:!bank ? "اطلاعات بانکی ثبت نشده" : (!bankVerified ? "حساب بانکی هنوز تأیید نشده یا آخرین تغییرات آن در انتظار بررسی است" : (Number(t.ready_amount||0)<=0 ? "موجودی آزادشده ندارد" : null))
+            };
+          });
+          const settings = Object.fromEntries((settingsRows.results || []).map(x => [x.setting_key,x.setting_value]));
+          const feeBps = Math.max(0,Math.min(10000,Number(settings.platform_fee_basis_points ?? 500)||0));
+          return json({
+            ok:true, generatedAt:now,
+            settings:{platform_fee_basis_points:feeBps,payout_hold_days:Number(settings.payout_hold_days||3),payout_schedule:settings.payout_schedule||"weekly"},
+            totals:{
+              teacherCount:teachers.length,
+              eligibleCount:teachers.filter(t=>t.payoutEligible).length,
+              eligibleAmount:teachers.filter(t=>t.payoutEligible).reduce((a,t)=>a+t.readyAmount,0),
+              blockedAmount:teachers.filter(t=>!t.payoutEligible).reduce((a,t)=>a+t.readyAmount,0),
+              heldAmount:teachers.reduce((a,t)=>a+t.heldAmount,0)
+            },
+            teachers
+          },200,{...cors,"Cache-Control":"no-store, no-cache, must-revalidate"});
+        }
         if (request.method === "POST" && url.pathname === "/api/admin/finance/settings") {
           const body = await request.json().catch(() => ({}));
           const fee = Number(body.platform_fee_basis_points);
@@ -4402,6 +4467,12 @@ const upload = await fetch(
         }
  
         if (order.status === "paid") {
+          // فقط callback تکراریِ نزدیک به زمان پرداخت را برای تکمیل ثبت مالی ترمیم می‌کنیم؛
+          // سفارش قدیمیِ فاقد snapshot نباید با درصد فعلی دوباره محاسبه شود.
+          const originalPaidAt = Date.parse(order.paid_at || "");
+          if (Number.isFinite(originalPaidAt) && Date.now() - originalPaidAt <= 24*60*60*1000) {
+            await recordOrderFinancials(env, order, order.paid_at);
+          }
           return paymentRedirect(
             env,
             true,
@@ -4545,7 +4616,7 @@ const upload = await fetch(
           const current =
             await env.DB
               .prepare(`
-                SELECT status
+                SELECT status, paid_at
                 FROM orders
                 WHERE id = ?
               `)
@@ -4555,6 +4626,7 @@ const upload = await fetch(
           if (
             current?.status === "paid"
           ) {
+            await recordOrderFinancials(env, {...order, paid_at:current.paid_at}, current.paid_at || paidAt);
             return paymentRedirect(
               env,
               true,
@@ -6597,7 +6669,7 @@ async function recordOrderFinancials(env, order, paidAt) {
   await env.DB.batch([
     env.DB.prepare(`INSERT OR IGNORE INTO order_financials(order_id,teacher_id,gross_amount,platform_fee_amount,teacher_net_amount,status,available_at,created_at,updated_at) VALUES(?,?,?,?,?,'held',?,?,?)`).bind(orderId,teacherId,gross,fee,net,availableAt,paidAt,paidAt),
     env.DB.prepare(`INSERT OR IGNORE INTO financial_ledger_entries(id,teacher_id,order_id,entry_type,amount,description,idempotency_key,created_at) VALUES(?,?,?,?,?,?,?,?)`).bind(crypto.randomUUID(),teacherId,orderId,'order_gross',gross,'دریافت ناخالص سفارش '+orderId,'order:'+orderId+':gross',paidAt),
-    env.DB.prepare(`INSERT OR IGNORE INTO financial_ledger_entries(id,teacher_id,order_id,entry_type,amount,description,idempotency_key,created_at) VALUES(?,?,?,?,?,?,?,?)`).bind(crypto.randomUUID(),teacherId,orderId,'platform_fee',fee,'سهم ۵ درصدی پلتفرم از سفارش '+orderId,'order:'+orderId+':platform_fee',paidAt),
+    env.DB.prepare(`INSERT OR IGNORE INTO financial_ledger_entries(id,teacher_id,order_id,entry_type,amount,description,idempotency_key,created_at) VALUES(?,?,?,?,?,?,?,?)`).bind(crypto.randomUUID(),teacherId,orderId,'platform_fee',fee,'سهم پلتفرم از سفارش '+orderId,'order:'+orderId+':platform_fee',paidAt),
     env.DB.prepare(`INSERT OR IGNORE INTO financial_ledger_entries(id,teacher_id,order_id,entry_type,amount,description,idempotency_key,created_at) VALUES(?,?,?,?,?,?,?,?)`).bind(crypto.randomUUID(),teacherId,orderId,'teacher_net',net,'سهم خالص معلم از سفارش '+orderId,'order:'+orderId+':teacher_net',paidAt)
   ]);
 }
