@@ -518,6 +518,8 @@ const upload = await fetch(
           "/api/teacher/student",
           "/api/teacher/bank-account",
           "/api/teacher/finance/overview",
+          "/api/teacher/profile",
+          "/api/teacher/profile-photo",
         ]);
         if (!teacherSession.is_legacy_admin) {
           if (!independentlyAllowedExamApis.has(url.pathname)) {
@@ -528,7 +530,7 @@ const upload = await fetch(
             );
           }
  
-          if (url.pathname !== "/api/teacher/exams" && url.pathname !== "/api/teacher/bank-account" && url.pathname !== "/api/teacher/finance/overview") {
+          if (url.pathname !== "/api/teacher/exams" && url.pathname !== "/api/teacher/bank-account" && url.pathname !== "/api/teacher/finance/overview" && url.pathname !== "/api/teacher/profile" && url.pathname !== "/api/teacher/profile-photo") {
             let requestedExamId = Number(url.searchParams.get("examId") || 0);
             let ownedExam = null;
  
@@ -573,6 +575,48 @@ const upload = await fetch(
       }
  
  
+ 
+      // اطلاعات نمایه و تصویر پرسنلی معلم؛ مالک فقط از نشست معتبر تعیین می‌شود.
+      if (request.method === "GET" && url.pathname === "/api/teacher/profile") {
+        if (!teacherSession || teacherSession.is_legacy_admin || !teacherSession.teacher_id) {
+          return json({ok:false,error:"این بخش فقط برای حساب مستقل معلم در دسترس است."},403,cors);
+        }
+        const profile = await env.DB.prepare(`
+          SELECT full_name, status, application_status, rejection_reason
+          FROM platform_teachers WHERE id=? LIMIT 1
+        `).bind(String(teacherSession.teacher_id)).first();
+        if (!profile) return json({ok:false,error:"اطلاعات معلم پیدا نشد."},404,cors);
+        return json({ok:true,profile:{
+          fullName:profile.full_name || "معلم",
+          status:profile.status || "pending",
+          applicationStatus:profile.application_status || "pending",
+          rejectionReason:profile.rejection_reason || null
+        }},200,{...cors,"Cache-Control":"no-store"});
+      }
+ 
+      if (request.method === "GET" && url.pathname === "/api/teacher/profile-photo") {
+        if (!teacherSession || teacherSession.is_legacy_admin || !teacherSession.teacher_id) {
+          return json({ok:false,error:"این تصویر فقط برای حساب مستقل معلم در دسترس است."},403,cors);
+        }
+        if (!env.TEACHER_DOCS_BASE_URL || !env.TEACHER_DOCS_SECRET) {
+          return json({ok:false,error:"سرویس مدارک تنظیم نشده است."},503,cors);
+        }
+        const doc = await env.DB.prepare(`
+          SELECT file_key,mime_type FROM teacher_documents
+          WHERE teacher_id=? AND document_type='profile_photo'
+          ORDER BY uploaded_at DESC LIMIT 1
+        `).bind(String(teacherSession.teacher_id)).first();
+        if (!doc) return json({ok:false,error:"تصویر پرسنلی ثبت نشده است."},404,cors);
+        const photoResponse = await fetch(String(env.TEACHER_DOCS_BASE_URL).replace(/\/+$/,'')+"/file/"+encodeURIComponent(doc.file_key),{
+          headers:{Authorization:"Bearer "+String(env.TEACHER_DOCS_SECRET)}
+        });
+        if (!photoResponse.ok) return json({ok:false,error:"دریافت تصویر پرسنلی ناموفق بود."},502,cors);
+        const headers = new Headers(cors);
+        headers.set("Content-Type",doc.mime_type || photoResponse.headers.get("Content-Type") || "image/jpeg");
+        headers.set("Cache-Control","private, no-store");
+        headers.set("X-Content-Type-Options","nosniff");
+        return new Response(await photoResponse.arrayBuffer(),{status:200,headers});
+      }
  
       // گزارش درآمد و تسویه‌حساب شخصی معلم؛ شناسه فقط از نشست معتبر گرفته می‌شود.
       // مدیر اصلی از پنل حسابداری مدیریتی استفاده می‌کند و این API برای او اطلاعات جمعی نمی‌دهد.
