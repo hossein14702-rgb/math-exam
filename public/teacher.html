@@ -23,6 +23,48 @@ button:disabled{opacity:.6;cursor:not-allowed}
 .section-title{margin:0 0 6px;font-size:20px}
 .section-description{color:#64748b;font-size:13px;margin-bottom:18px}
  
+ 
+/* سربرگ هویتی معلم */
+.teacher-profile-bar{display:flex;align-items:center;gap:14px;padding:14px 16px;margin:0 0 16px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:14px}
+.teacher-profile-avatar{width:76px;height:76px;flex:0 0 76px;border-radius:50%;object-fit:cover;background:#e2e8f0;border:3px solid #fff;box-shadow:0 1px 5px rgba(15,23,42,.14)}
+.teacher-profile-meta{min-width:0;display:flex;flex-direction:column;gap:7px}
+.teacher-profile-name{font-size:17px;font-weight:800;color:#0f172a;overflow-wrap:anywhere}
+.teacher-profile-status{display:inline-flex;align-items:center;width:max-content;max-width:100%;padding:5px 10px;border-radius:999px;font-size:12px;font-weight:700;background:#e2e8f0;color:#334155}
+.teacher-profile-status.active{background:#dcfce7;color:#166534}
+.teacher-profile-status.pending{background:#fef3c7;color:#92400e}
+.teacher-profile-status.rejected{background:#fee2e2;color:#991b1b}
+@media(max-width:480px){.teacher-profile-avatar{width:64px;height:64px;flex-basis:64px}.teacher-profile-name{font-size:15px}}
+ 
+/* گزارش درآمد و تسویه معلم */
+.finance-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:16px 0}
+.finance-card{background:#f8fafc;border:1px solid #e5e7eb;border-radius:12px;padding:14px;min-width:0}
+.finance-card .finance-label{font-size:12px;color:#64748b;margin-bottom:8px}
+.finance-card .finance-value{font-size:18px;font-weight:800;overflow-wrap:anywhere}
+.finance-card.finance-primary{background:#eff6ff;border-color:#bfdbfe}
+.finance-card.finance-primary .finance-value{color:#1d4ed8}
+.finance-note{font-size:13px;line-height:1.9;padding:10px 12px;border-radius:9px;background:#f8fafc;color:#475569;margin:10px 0}
+.finance-note.warning{background:#fff7ed;color:#9a3412}
+.finance-table-wrap{overflow-x:auto;margin-top:12px}
+.finance-table{width:100%;min-width:720px;border-collapse:collapse;font-size:12px}
+.finance-table th,.finance-table td{padding:10px 8px;border-bottom:1px solid #e5e7eb;text-align:right;white-space:nowrap}
+.finance-table th{background:#f8fafc;color:#475569}
+.finance-status{display:inline-block;padding:4px 8px;border-radius:20px;background:#f1f5f9;color:#475569;font-size:11px}
+.finance-refresh{background:#0f766e;color:#fff}
+@media(max-width:700px){.finance-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.finance-card .finance-value{font-size:15px}}
+@media(max-width:420px){.finance-grid{grid-template-columns:1fr 1fr}.finance-card{padding:11px}}
+ 
+/* تب‌های اصلی پنل معلم؛ جمع‌وجور و سازگار با موبایل */
+.teacher-tabs{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:14px 0 16px;padding:7px;background:#eef2f7;border:1px solid #e2e8f0;border-radius:13px;width:max-content;max-width:100%}
+.teacher-tab{display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:8px 13px;border-radius:9px;background:transparent;color:#475569;font-size:12px;font-weight:700;line-height:1.5;white-space:nowrap;transition:background .18s ease,color .18s ease,box-shadow .18s ease}
+.teacher-tab:hover{background:#fff;color:#1e40af}
+.teacher-tab.active{background:#fff;color:#1d4ed8;box-shadow:0 2px 7px rgba(15,23,42,.10)}
+.teacher-tab-panel{min-width:0}
+.teacher-tab-panel[hidden]{display:none!important}
+.finance-page-card{background:#fff;border:1px solid #e5e7eb;border-radius:16px;padding:20px;box-shadow:0 4px 18px rgba(0,0,0,.055);margin-bottom:20px}
+.finance-page-heading{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;padding-bottom:14px;margin-bottom:12px;border-bottom:1px solid #eef2f7}
+.finance-page-heading .section-title{font-size:19px}
+@media(max-width:480px){.teacher-tabs{width:100%;gap:6px}.teacher-tab{flex:1;padding:8px 9px;font-size:11px}.finance-page-card{padding:13px;border-radius:13px}.finance-page-heading .section-title{font-size:16px}}
+ 
 /* صفحه ورود */
 .login-wrapper{min-height:100vh;display:flex;align-items:center;justify-content:center;padding:20px;background:linear-gradient(135deg,#eff6ff 0%,#f5f7fb 100%)}
 .login-box{width:100%;max-width:420px;background:#fff;border-radius:18px;padding:32px 28px;box-shadow:0 10px 40px rgba(0,0,0,.1)}
@@ -369,6 +411,13 @@ tr:hover td{background:#fafafa}
   <div id="panelSection" style="display:none;">
    <div class="container">
     <div class="header">
+     <div class="teacher-profile-bar" id="teacherProfileBar">
+      <img id="teacherProfilePhoto" class="teacher-profile-avatar" alt="تصویر پرسنلی معلم" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' fill='%23e2e8f0'/%3E%3Ccircle cx='50' cy='36' r='19' fill='%2394a3b8'/%3E%3Cpath d='M15 100c2-25 16-37 35-37s33 12 35 37' fill='%2394a3b8'/%3E%3C/svg%3E">
+      <div class="teacher-profile-meta">
+       <div class="teacher-profile-name" id="teacherProfileName">در حال دریافت اطلاعات...</div>
+       <span class="teacher-profile-status" id="teacherProfileStatus">در حال بررسی وضعیت</span>
+      </div>
+     </div>
      <h1>پنل معلم</h1>
      <p>مدیریت آزمون‌ها، بانک سؤال، قیمت، تخفیف و شرکت‌کنندگان</p>
      <div class="controls" style="align-items:end">
@@ -392,6 +441,11 @@ tr:hover td{background:#fafafa}
      <div id="examManagerMessage" style="font-size:12px;color:#475569;margin-top:8px"></div>
     </div>
     <div id="errorBox" class="error"></div>
+    <div class="teacher-tabs" role="tablist" aria-label="بخش‌های پنل معلم">
+     <button type="button" class="teacher-tab active" id="teacherTabManagementBtn" role="tab" aria-selected="true" aria-controls="teacherTabManagement" onclick="switchTeacherTab('management')">📝 مدیریت آزمون</button>
+     <button type="button" class="teacher-tab" id="teacherTabFinanceBtn" role="tab" aria-selected="false" aria-controls="teacherTabFinance" onclick="switchTeacherTab('finance')">💳 درآمد و تسویه</button>
+    </div>
+    <section id="teacherTabManagement" class="teacher-tab-panel active" role="tabpanel" aria-labelledby="teacherTabManagementBtn">
     <!-- تنظیمات قیمت -->
     <details class="accordion-card" style="margin:14px 0">
      <summary>💰 تنظیمات قیمت آزمون <span class="accordion-subtitle">قیمت اصلی، تخفیف و زمان‌بندی آن</span></summary>
@@ -690,6 +744,40 @@ tr:hover td{background:#fafafa}
      </div>
     </details>
    </div>
+    </section>
+    <section id="teacherTabFinance" class="teacher-tab-panel" role="tabpanel" aria-labelledby="teacherTabFinanceBtn" hidden>
+     <div class="finance-page-card">
+      <div class="finance-page-heading">
+       <div>
+        <h2 class="section-title">💳 درآمد و تسویه‌حساب</h2>
+        <div class="section-description" style="margin:5px 0 0">گزارش فروش آزمون‌ها، سهم معلم و وضعیت مبالغ قابل تسویه</div>
+       </div>
+       <button type="button" class="finance-refresh" onclick="loadTeacherFinance()">🔄 بروزرسانی مالی</button>
+      </div>
+ 
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px">
+       <div class="section-description" style="margin:0">این گزارش فقط اطلاعات مالی حساب معلم واردشده را نمایش می‌دهد.</div>
+       <button type="button" class="finance-refresh" onclick="loadTeacherFinance()">🔄 بروزرسانی مالی</button>
+      </div>
+      <div id="teacherFinanceMessage" class="finance-note">در حال دریافت گزارش مالی...</div>
+      <div id="teacherFinanceContent" style="display:none">
+       <div class="finance-grid">
+        <div class="finance-card"><div class="finance-label">مجموع فروش موفق</div><div class="finance-value" id="financeGross">—</div></div>
+        <div class="finance-card"><div class="finance-label">سهم کسرشده پلتفرم</div><div class="finance-value" id="financeFee">—</div></div>
+        <div class="finance-card"><div class="finance-label">سهم خالص معلم</div><div class="finance-value" id="financeNet">—</div></div>
+        <div class="finance-card"><div class="finance-label">در انتظار آزادسازی (۳ روز)</div><div class="finance-value" id="financeHeld">—</div></div>
+        <div class="finance-card finance-primary"><div class="finance-label">آماده تسویه</div><div class="finance-value" id="financeReady">—</div></div>
+        <div class="finance-card"><div class="finance-label">تسویه ثبت‌شده</div><div class="finance-value" id="financePaid">—</div></div>
+       </div>
+       <div id="teacherFinanceBankNote" class="finance-note"></div>
+       <h3 style="font-size:16px;margin:18px 0 8px">سوابق فروش</h3>
+       <div class="finance-table-wrap"><table class="finance-table"><thead><tr><th>دانش‌آموز</th><th>مبلغ پرداختی</th><th>سهم پلتفرم</th><th>سهم معلم</th><th>وضعیت</th><th>تاریخ پرداخت</th></tr></thead><tbody id="teacherFinanceOrders"></tbody></table></div>
+       <h3 style="font-size:16px;margin:20px 0 8px">سوابق تسویه</h3>
+       <div class="finance-table-wrap"><table class="finance-table"><thead><tr><th>مبلغ</th><th>وضعیت</th><th>شناسه پیگیری</th><th>تاریخ ثبت</th></tr></thead><tbody id="teacherFinancePayouts"></tbody></table></div>
+       <div class="finance-note">«آماده تسویه» به معنی قابل پرداخت بودن موجودی از نظر دوره انتظار و تأیید حساب بانکی است؛ انتقال وجه تا زمانی که در سوابق تسویه با وضعیت پرداخت‌شده ثبت نشده، انجام‌شده محسوب نمی‌شود.</div>
+      </div>
+     </div>
+    </section>
    <!-- مودال افزودن / ویرایش سؤال -->
    <div id="questionModal" class="modal" onclick="closeQuestionModalByBackground(event)">
     <div class="modal-box modal-small" onclick="event.stopPropagation()">
@@ -751,6 +839,7 @@ const API_BASE = window.location.origin;
 const TEACHER_TOKEN_KEY = "azmoon_teacher_token";
 let EXAM_ID = Number(new URLSearchParams(location.search).get("examId")) || 1;
 let exams = [];
+let teacherProfilePhotoObjectUrl = "";
  
 function getTeacherToken() {
     try { return sessionStorage.getItem(TEACHER_TOKEN_KEY) || ""; } catch (e) { return ""; }
@@ -3898,13 +3987,135 @@ async function deleteAllStudents() {
  
 /* ===== بروزرسانی همه ===== */
  
+/* ===== نمایه معلم: نام، تصویر گرد و وضعیت حساب ===== */
+function teacherAccountStatusLabel(profile) {
+    const app = String(profile?.applicationStatus || "").toLowerCase();
+    const status = String(profile?.status || "").toLowerCase();
+    if (app === "rejected" || status === "rejected") return {label:"ردشده",className:"rejected"};
+    if (app === "pending" || status === "pending") return {label:"در انتظار تأیید",className:"pending"};
+    if (app === "approved" && status === "active") return {label:"فعال و تأییدشده",className:"active"};
+    if (status === "active") return {label:"فعال",className:"active"};
+    return {label:"وضعیت نامشخص",className:""};
+}
+ 
+async function loadTeacherProfile() {
+    const nameEl = document.getElementById("teacherProfileName");
+    const statusEl = document.getElementById("teacherProfileStatus");
+    const photoEl = document.getElementById("teacherProfilePhoto");
+    if (!nameEl || !statusEl || !photoEl) return;
+    try {
+        const data = await apiRequest(`/api/teacher/profile?_=${Date.now()}`);
+        const profile = data.profile || {};
+        nameEl.textContent = profile.fullName || "نام ثبت نشده";
+        const state = teacherAccountStatusLabel(profile);
+        statusEl.textContent = state.label;
+        statusEl.className = "teacher-profile-status" + (state.className ? " " + state.className : "");
+    } catch (error) {
+        nameEl.textContent = "اطلاعات معلم";
+        statusEl.textContent = "وضعیت قابل دریافت نیست";
+        statusEl.className = "teacher-profile-status pending";
+    }
+    try {
+        const response = await fetch(API_BASE + `/api/teacher/profile-photo?_=${Date.now()}`, {
+            method:"GET", credentials:"include", headers:authHeaders()
+        });
+        if (!response.ok) return;
+        const blob = await response.blob();
+        if (!blob.type.startsWith("image/")) return;
+        const nextUrl = URL.createObjectURL(blob);
+        if (teacherProfilePhotoObjectUrl) URL.revokeObjectURL(teacherProfilePhotoObjectUrl);
+        teacherProfilePhotoObjectUrl = nextUrl;
+        photoEl.src = nextUrl;
+    } catch (error) {
+        console.warn("Teacher profile photo unavailable:", error);
+    }
+}
+ 
+/* ===== جابه‌جایی تب‌های اصلی پنل معلم ===== */
+function switchTeacherTab(tab) {
+    const management = document.getElementById("teacherTabManagement");
+    const finance = document.getElementById("teacherTabFinance");
+    const managementBtn = document.getElementById("teacherTabManagementBtn");
+    const financeBtn = document.getElementById("teacherTabFinanceBtn");
+    const showFinance = tab === "finance";
+    if (!management || !finance || !managementBtn || !financeBtn) return;
+    management.hidden = showFinance;
+    finance.hidden = !showFinance;
+    management.classList.toggle("active", !showFinance);
+    finance.classList.toggle("active", showFinance);
+    managementBtn.classList.toggle("active", !showFinance);
+    financeBtn.classList.toggle("active", showFinance);
+    managementBtn.setAttribute("aria-selected", String(!showFinance));
+    financeBtn.setAttribute("aria-selected", String(showFinance));
+    if (showFinance && !finance.dataset.visited) {
+        finance.dataset.visited = "1";
+        loadTeacherFinance();
+    }
+}
+ 
+/* ===== گزارش درآمد و تسویه شخصی معلم ===== */
+function financeStatusLabel(status) {
+    const labels = {pending:"در انتظار بررسی",held:"در انتظار آزادسازی",available:"آماده تسویه",queued:"در صف تسویه",processing:"در حال پردازش",approved:"تأییدشده برای پرداخت",paid:"پرداخت‌شده",failed:"ناموفق",rejected:"ردشده"};
+    return labels[String(status || "").toLowerCase()] || (status || "نامشخص");
+}
+ 
+async function loadTeacherFinance() {
+    const message = document.getElementById("teacherFinanceMessage");
+    const content = document.getElementById("teacherFinanceContent");
+    if (!message || !content) return;
+    message.className = "finance-note";
+    message.textContent = "در حال دریافت گزارش مالی...";
+    message.style.display = "block";
+    content.style.display = "none";
+    try {
+        const data = await apiRequest(`/api/teacher/finance/overview?_=${Date.now()}`);
+        const summary = data.summary || {}, payouts = data.payouts || {}, bank = data.bankAccount || null;
+        const bankStatus = String(bank?.verification_status || "").toLowerCase();
+        const bankVerified = ["verified", "approved"].includes(bankStatus);
+        const ready = bankVerified ? Number(summary.available || 0) : 0;
+        document.getElementById("financeGross").textContent = formatPrice(summary.gross);
+        document.getElementById("financeFee").textContent = formatPrice(summary.platformFee);
+        document.getElementById("financeNet").textContent = formatPrice(summary.net);
+        document.getElementById("financeHeld").textContent = formatPrice(summary.held);
+        document.getElementById("financeReady").textContent = formatPrice(ready);
+        document.getElementById("financePaid").textContent = formatPrice(payouts.paidOut);
+        const bankNote = document.getElementById("teacherFinanceBankNote");
+        if (!bank) {
+            bankNote.className = "finance-note warning";
+            bankNote.textContent = "اطلاعات حساب بانکی ثبت نشده است؛ تا ثبت و تأیید حساب بانکی، مبلغی برای تسویه آماده نخواهد بود.";
+        } else if (!bankVerified) {
+            bankNote.className = "finance-note warning";
+            bankNote.textContent = `حساب ${bank.bank_name || "بانکی"} به نام ${bank.account_holder || "—"} هنوز تأیید نشده است؛ مبلغ آزادشده پس از تأیید حساب در بخش آماده تسویه نمایش داده می‌شود. وضعیت فعلی: ${financeStatusLabel(bankStatus)}.`;
+        } else {
+            bankNote.className = "finance-note";
+            bankNote.textContent = `حساب بانکی تأییدشده: ${bank.bank_name || "—"}، ${bank.account_holder || "—"}، شبا ${bank.iban || "—"}.`;
+        }
+        const orders = Array.isArray(data.recentOrders) ? data.recentOrders : [];
+        document.getElementById("teacherFinanceOrders").innerHTML = orders.length ? orders.map(row => {
+            const status = row.financial_status || "pending";
+            return `<tr><td>${escapeHtml(row.student_name || "—")}</td><td>${formatPrice(row.gross_amount)}</td><td>${formatPrice(row.platform_fee_amount)}</td><td>${formatPrice(row.teacher_net_amount)}</td><td><span class="finance-status">${escapeHtml(financeStatusLabel(status))}</span></td><td>${escapeHtml(formatDate(row.paid_at || row.available_at))}</td></tr>`;
+        }).join("") : '<tr><td colspan="6">هنوز فروش موفقی ثبت نشده است.</td></tr>';
+        const payoutRows = Array.isArray(payouts.items) ? payouts.items : [];
+        document.getElementById("teacherFinancePayouts").innerHTML = payoutRows.length ? payoutRows.map(row =>
+            `<tr><td>${formatPrice(row.amount)}</td><td><span class="finance-status">${escapeHtml(financeStatusLabel(row.status))}</span></td><td>${escapeHtml(row.provider_reference || "—")}</td><td>${escapeHtml(formatDate(row.paid_at || row.created_at))}</td></tr>`
+        ).join("") : '<tr><td colspan="4">هنوز سابقه تسویه‌ای ثبت نشده است.</td></tr>';
+        message.style.display = "none";
+        content.style.display = "block";
+    } catch (error) {
+        message.className = "finance-note warning";
+        message.textContent = "دریافت گزارش مالی ناموفق بود: " + (error.message || "خطای نامشخص");
+    }
+}
+ 
 async function loadAll() {
     await loadExams();
     await Promise.all([
+        loadTeacherProfile(),
         loadExamSettings(),
         loadStudents(),
         loadQuestionBank(),
-        loadFeedbackReport()
+        loadFeedbackReport(),
+        loadTeacherFinance()
     ]);
 }
  
@@ -3990,4 +4201,4 @@ async function loadAll() {
  
 </script>
  </body>
-</html>
+ </html>
