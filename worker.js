@@ -193,9 +193,18 @@ const upload = await fetch(
             env.DB.prepare(`SELECT t.id,t.full_name,t.phone,COUNT(f.order_id) AS order_count,COALESCE(SUM(f.gross_amount),0) AS gross,COALESCE(SUM(f.platform_fee_amount),0) AS platform_fee,COALESCE(SUM(f.teacher_net_amount),0) AS net,COALESCE(SUM(CASE WHEN f.status IN ('pending','held','available') AND f.available_at<=? THEN f.teacher_net_amount ELSE 0 END),0) AS available,COALESCE(SUM(CASE WHEN f.status IN ('pending','held') AND (f.available_at IS NULL OR f.available_at>?) THEN f.teacher_net_amount ELSE 0 END),0) AS held FROM platform_teachers t LEFT JOIN order_financials f ON f.teacher_id=t.id GROUP BY t.id,t.full_name,t.phone ORDER BY gross DESC`).bind(new Date().toISOString(),new Date().toISOString()).all(),
             env.DB.prepare(`SELECT COUNT(*) AS count FROM financial_ledger_entries`).first()
           ]);
-          const recentOrders = await env.DB.prepare(`SELECT o.id,o.name,o.phone,o.amount,o.status,o.created_at,o.paid_at,o.ref_id,o.teacher_id,COALESCE(t.full_name,'حساب قدیمی / نامشخص') AS teacher_name, f.platform_fee_amount,f.teacher_net_amount,f.status AS financial_status FROM orders o LEFT JOIN platform_teachers t ON t.id=o.teacher_id LEFT JOIN order_financials f ON f.order_id=o.id ORDER BY COALESCE(o.paid_at,o.created_at) DESC LIMIT 100`).all();
+          const managerPersonal = await env.DB.prepare(`
+            SELECT COUNT(*) AS order_count,COALESCE(SUM(gross_amount),0) AS gross,
+              COALESCE(SUM(platform_fee_amount),0) AS platform_fee,
+              COALESCE(SUM(teacher_net_amount),0) AS net,
+              COALESCE(SUM(CASE WHEN status IN ('pending','held') AND (available_at IS NULL OR available_at>?) THEN teacher_net_amount ELSE 0 END),0) AS held,
+              COALESCE(SUM(CASE WHEN status IN ('pending','held','available') AND available_at<=? THEN teacher_net_amount ELSE 0 END),0) AS available
+            FROM order_financials WHERE teacher_id='legacy_owner'
+          `).bind(new Date().toISOString(),new Date().toISOString()).first();
+          const managerPayouts = await env.DB.prepare(`SELECT COALESCE(SUM(CASE WHEN status='paid' THEN amount ELSE 0 END),0) AS paid_out,COALESCE(SUM(CASE WHEN status IN ('queued','pending','processing','approved') THEN amount ELSE 0 END),0) AS in_progress FROM teacher_payout_items WHERE teacher_id='legacy_owner'`).first();
+          const recentOrders = await env.DB.prepare(`SELECT o.id,o.name,o.phone,o.amount,o.status,o.created_at,o.paid_at,o.ref_id,o.teacher_id,CASE WHEN o.teacher_id='legacy_owner' OR o.teacher_id IS NULL THEN 'مدیر اصلی' ELSE COALESCE(t.full_name,'حساب معلم') END AS teacher_name, f.platform_fee_amount,f.teacher_net_amount,f.status AS financial_status FROM orders o LEFT JOIN platform_teachers t ON t.id=o.teacher_id LEFT JOIN order_financials f ON f.order_id=o.id ORDER BY COALESCE(o.paid_at,o.created_at) DESC LIMIT 100`).all();
           const recentPayouts = await env.DB.prepare(`SELECT i.id,i.teacher_id,t.full_name AS teacher_name,i.amount,i.status,i.provider,i.provider_reference,i.failure_reason,i.created_at,i.paid_at,b.period_start,b.period_end FROM teacher_payout_items i LEFT JOIN platform_teachers t ON t.id=i.teacher_id LEFT JOIN teacher_payout_batches b ON b.id=i.batch_id ORDER BY i.created_at DESC LIMIT 100`).all();
-          return json({ok:true,settings:{platform_fee_basis_points:feeBps,payout_hold_days:Number(settings.payout_hold_days||3),payout_schedule:settings.payout_schedule||'weekly'},orders:orders||{},financials:financials||{},payouts:payouts.results||[],teachers:teachers.results||[],recentOrders:recentOrders.results||[],recentPayouts:recentPayouts.results||[],ledgerCount:Number(ledger?.count||0)},200,cors);
+          return json({ok:true,settings:{platform_fee_basis_points:feeBps,payout_hold_days:Number(settings.payout_hold_days||3),payout_schedule:settings.payout_schedule||'weekly'},orders:orders||{},financials:financials||{},managerPersonal:{...(managerPersonal||{}),...(managerPayouts||{})},payouts:payouts.results||[],teachers:teachers.results||[],recentOrders:recentOrders.results||[],recentPayouts:recentPayouts.results||[],ledgerCount:Number(ledger?.count||0)},200,cors);
         }
         if (request.method === "GET" && url.pathname === "/api/admin/finance/payout-list") {
           const now = new Date().toISOString();
@@ -450,6 +459,7 @@ const upload = await fetch(
           ok: true,
           message: "ورود با موفقیت انجام شد",
           role: teacher.role,
+          isLegacyAdmin,
         }), {
           status: 200,
           headers: {
@@ -578,9 +588,9 @@ const upload = await fetch(
  
       // اطلاعات نمایه و تصویر پرسنلی معلم؛ مالک فقط از نشست معتبر تعیین می‌شود.
       if (request.method === "GET" && url.pathname === "/api/teacher/profile") {
-        if (!teacherSession || teacherSession.is_legacy_admin || !teacherSession.teacher_id) {
-          return json({ok:false,error:"این بخش فقط برای حساب مستقل معلم در دسترس است."},403,cors);
-        }
+        if (!teacherSession) return json({ok:false,error:"نشست معتبر نیست."},401,cors);
+        if (teacherSession.is_legacy_admin) return json({ok:true,profile:{fullName:"مدیر اصلی",status:"active",applicationStatus:"approved",isLegacyAdmin:true}},200,{...cors,"Cache-Control":"no-store"});
+        if (!teacherSession.teacher_id) return json({ok:false,error:"شناسه معلم معتبر نیست."},403,cors);
         const profile = await env.DB.prepare(`
           SELECT full_name, status, application_status, rejection_reason
           FROM platform_teachers WHERE id=? LIMIT 1
@@ -621,9 +631,7 @@ const upload = await fetch(
       // گزارش درآمد و تسویه‌حساب شخصی معلم؛ شناسه فقط از نشست معتبر گرفته می‌شود.
       // مدیر اصلی از پنل حسابداری مدیریتی استفاده می‌کند و این API برای او اطلاعات جمعی نمی‌دهد.
       if (request.method === "GET" && url.pathname === "/api/teacher/finance/overview") {
-        if (!teacherSession || teacherSession.is_legacy_admin || !teacherSession.teacher_id) {
-          return json({ok:false,error:"این گزارش فقط برای حساب مستقل معلم در دسترس است."},403,cors);
-        }
+        if (!teacherSession || !teacherSession.teacher_id) return json({ok:false,error:"نشست معتبر نیست."},401,cors);
         const teacherId = String(teacherSession.teacher_id);
         const now = new Date().toISOString();
         try {
@@ -6702,13 +6710,15 @@ async function recordOrderFinancials(env, order, paidAt) {
   const existing = await env.DB.prepare(`SELECT order_id FROM order_financials WHERE order_id=?`).bind(orderId).first();
   if (existing) return;
   const settings = await env.DB.prepare(`SELECT setting_value FROM financial_settings WHERE setting_key='platform_fee_basis_points'`).first();
-  const feeBps = Math.max(0, Math.min(10000, Number(settings?.setting_value ?? 500) || 0));
+  const configuredFeeBps = Math.max(0, Math.min(10000, Number(settings?.setting_value ?? 500) || 0));
+  const teacherId = String(order.teacher_id || 'legacy_owner');
+  // فروش‌های مدیر اصلی متعلق به خود اوست؛ سهم پلتفرم از آن صفر است.
+  const feeBps = teacherId === 'legacy_owner' ? 0 : configuredFeeBps;
   const holdRow = await env.DB.prepare(`SELECT setting_value FROM financial_settings WHERE setting_key='payout_hold_days'`).first();
   const holdDays = Math.max(0, Math.min(90, Number(holdRow?.setting_value ?? 3) || 0));
   const gross = Math.max(0, Math.round(Number(order.amount) || 0));
   const fee = Math.floor((gross * feeBps) / 10000);
   const net = gross - fee;
-  const teacherId = String(order.teacher_id || 'legacy_owner');
   const availableAt = new Date(Date.parse(paidAt) + holdDays * 86400000).toISOString();
   await env.DB.batch([
     env.DB.prepare(`INSERT OR IGNORE INTO order_financials(order_id,teacher_id,gross_amount,platform_fee_amount,teacher_net_amount,status,available_at,created_at,updated_at) VALUES(?,?,?,?,?,'held',?,?,?)`).bind(orderId,teacherId,gross,fee,net,availableAt,paidAt,paidAt),
