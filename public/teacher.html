@@ -840,6 +840,7 @@ const TEACHER_TOKEN_KEY = "azmoon_teacher_token";
 let EXAM_ID = Number(new URLSearchParams(location.search).get("examId")) || 1;
 let exams = [];
 let teacherProfilePhotoObjectUrl = "";
+let currentTeacherIsLegacyAdmin = false;
  
 function getTeacherToken() {
     try { return sessionStorage.getItem(TEACHER_TOKEN_KEY) || ""; } catch (e) { return ""; }
@@ -1104,7 +1105,10 @@ async function handleLogin(event) {
             throw new Error(data.error || ("ورود ناموفق بود (کد " + response.status + ")"));
         }
  
+        currentTeacherIsLegacyAdmin = data.isLegacyAdmin === true || data.role === "super_admin";
         setTeacherToken(data.token || "");
+        const adminOnlyButtons = document.querySelectorAll('button[onclick*="teacher-applications.html"],button[onclick*="teacher-ai-admin.html"]');
+        adminOnlyButtons.forEach(button => { button.style.display = currentTeacherIsLegacyAdmin ? "" : "none"; });
         showLoginMessage("ورود موفق. در حال بررسی نشست...", "success");
  
         // تأیید نشست با همان توکن قبل از باز کردن پنل
@@ -4114,8 +4118,7 @@ async function loadAll() {
         loadExamSettings(),
         loadStudents(),
         loadQuestionBank(),
-        loadFeedbackReport(),
-        loadTeacherFinance()
+        loadFeedbackReport()
     ]);
 }
  
