@@ -635,6 +635,27 @@ const upload = await fetch(
         const teacherId = String(teacherSession.teacher_id);
         const now = new Date().toISOString();
         try {
+          // سفارش‌های پرداخت‌شده مدیر اصلی که پیش از فعال‌شدن دفتر مالی ثبت شده‌اند
+          // یا از مسیر پرداخت مستقیم/آزمایشی عبور کرده‌اند، در اولین مشاهده گزارش ترمیم می‌شوند.
+          // این ترمیم فقط سفارش فاقد snapshot را ثبت می‌کند و رکوردهای مالی موجود را تغییر نمی‌دهد.
+          if (teacherSession.is_legacy_admin) {
+            const missingManagerOrders = await env.DB.prepare(`
+              SELECT o.id,o.teacher_id,o.amount,o.paid_at,o.created_at
+              FROM orders o
+              LEFT JOIN exams e ON e.id=o.exam_id
+              LEFT JOIN order_financials f ON f.order_id=o.id
+              WHERE o.status='paid'
+                AND f.order_id IS NULL
+                AND (o.teacher_id='legacy_owner'
+                  OR (o.teacher_id IS NULL AND (e.teacher_id IS NULL OR e.teacher_id='legacy_owner')))
+              ORDER BY COALESCE(o.paid_at,o.created_at) ASC
+              LIMIT 1000
+            `).all();
+            for (const oldOrder of (missingManagerOrders.results || [])) {
+              const paidAt = oldOrder.paid_at || oldOrder.created_at || now;
+              await recordOrderFinancials(env, {...oldOrder,teacher_id:'legacy_owner'}, paidAt);
+            }
+          }
           const [summary, payouts, payoutItems, recentOrders, ledger, bank] = await Promise.all([
             env.DB.prepare(`
               SELECT COUNT(*) AS order_count,
@@ -4209,6 +4230,14 @@ const upload = await fetch(
               paidAt
             )
             .run();
+ 
+          // پرداخت مستقیم/بدون درگاه نیز فروش موفق است و باید در سوابق مالی ثبت شود.
+          await recordOrderFinancials(env, {
+            id: orderId,
+            teacher_id: exam.teacher_id || "legacy_owner",
+            amount: amount > 0 ? amount : 0,
+            paid_at: paidAt
+          }, paidAt);
  
           return json(
             {
