@@ -25,7 +25,7 @@ button:disabled{opacity:.6;cursor:not-allowed}
  
  
 /* سربرگ هویتی معلم */
-.teacher-profile-bar{display:flex;align-items:center;gap:14px;padding:14px 16px;margin:0 0 16px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:14px}
+.teacher-profile-bar{display:flex;cursor:pointer;align-items:center;gap:14px;padding:14px 16px;margin:0 0 16px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:14px}
 .teacher-profile-avatar{width:76px;height:76px;flex:0 0 76px;border-radius:50%;object-fit:cover;background:#e2e8f0;border:3px solid #fff;box-shadow:0 1px 5px rgba(15,23,42,.14)}
 .teacher-profile-meta{min-width:0;display:flex;flex-direction:column;gap:7px}
 .teacher-profile-name{font-size:17px;font-weight:800;color:#0f172a;overflow-wrap:anywhere}
@@ -64,6 +64,16 @@ button:disabled{opacity:.6;cursor:not-allowed}
 .finance-page-heading{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;padding-bottom:14px;margin-bottom:12px;border-bottom:1px solid #eef2f7}
 .finance-page-heading .section-title{font-size:19px}
 @media(max-width:480px){.teacher-tabs{width:100%;gap:6px}.teacher-tab{flex:1;padding:8px 9px;font-size:11px}.finance-page-card{padding:13px;border-radius:13px}.finance-page-heading .section-title{font-size:16px}}
+ 
+ 
+/* ویرایش پروفایل مدیر اصلی */
+.profile-edit-hint{font-size:11px;color:#64748b;margin-top:3px}
+.profile-modal-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:13px}
+.profile-modal-grid .form-group{min-width:0}
+.profile-modal-grid input{width:100%;border:1px solid #d1d5db;border-radius:9px;padding:10px;font-family:inherit;font-size:13px}
+.profile-modal-note{background:#eff6ff;color:#1e40af;border-radius:9px;padding:10px;font-size:12px;line-height:1.8;margin-bottom:14px}
+.profile-file-state{font-size:11px;color:#64748b;margin-top:4px}
+@media(max-width:600px){.profile-modal-grid{grid-template-columns:1fr}}
  
 /* صفحه ورود */
 .login-wrapper{min-height:100vh;display:flex;align-items:center;justify-content:center;padding:20px;background:linear-gradient(135deg,#eff6ff 0%,#f5f7fb 100%)}
@@ -416,6 +426,7 @@ tr:hover td{background:#fafafa}
       <div class="teacher-profile-meta">
        <div class="teacher-profile-name" id="teacherProfileName">در حال دریافت اطلاعات...</div>
        <span class="teacher-profile-status" id="teacherProfileStatus">در حال بررسی وضعیت</span>
+       <span class="profile-edit-hint" id="profileEditHint" style="display:none">برای ویرایش پروفایل کلیک کنید</span>
       </div>
      </div>
      <h1>پنل معلم</h1>
@@ -778,6 +789,33 @@ tr:hover td{background:#fafafa}
       </div>
      </div>
     </section>
+   <!-- مودال ویرایش پروفایل مدیر اصلی -->
+   <div id="managerProfileModal" class="modal" onclick="closeManagerProfileModal(event)">
+    <div class="modal-box modal-small" onclick="event.stopPropagation()">
+     <div class="modal-header"><h2>ویرایش پروفایل مدیر</h2><button class="close-btn" type="button" onclick="closeManagerProfileModal()">×</button></div>
+     <div class="profile-modal-note">تغییرات پروفایل مدیر اصلی بلافاصله ذخیره و فعال می‌شوند و به تأیید مجدد نیاز ندارند. شماره موبایل در این فرم قابل تغییر نیست.</div>
+     <div id="managerProfileMessage" class="message-box"></div>
+     <form id="managerProfileForm" onsubmit="saveManagerProfile(event)">
+      <div class="profile-modal-grid">
+       <div class="form-group"><label for="managerProfileFullName">نام و نام خانوادگی</label><input id="managerProfileFullName" name="fullName" required minlength="3" maxlength="160"></div>
+       <div class="form-group"><label for="managerProfileEmail">ایمیل</label><input id="managerProfileEmail" name="email" type="email" maxlength="200"></div>
+       <div class="form-group"><label for="managerProfilePhone">شماره موبایل جدید</label><input id="managerProfilePhone" name="phone" type="tel" inputmode="numeric" placeholder="09xxxxxxxxx" maxlength="11"><button type="button" class="gray-btn small-btn" onclick="sendManagerPhoneOtp()">ارسال کد تأیید</button><input id="managerPhoneOtp" type="text" inputmode="numeric" maxlength="6" placeholder="کد پیامکی ۶ رقمی"><button type="button" class="gray-btn small-btn" onclick="verifyManagerPhoneOtp()">تأیید شماره</button><small>در صورت تغییر شماره، تأیید پیامکی الزامی است.</small></div>
+       <div class="form-group"><label for="managerProfileDegree">مدرک تحصیلی</label><input id="managerProfileDegree" name="educationDegree" maxlength="120"></div>
+       <div class="form-group" style="grid-column:1/-1"><label for="managerProfileEducation">سوابق تحصیلی</label><textarea id="managerProfileEducation" name="educationHistory" rows="3"></textarea></div>
+       <div class="form-group"><label for="managerProfileBank">نام بانک</label><input id="managerProfileBank" name="bankName"></div>
+       <div class="form-group"><label for="managerProfileAccountHolder">نام صاحب حساب</label><input id="managerProfileAccountHolder" name="accountHolder"></div>
+       <div class="form-group"><label for="managerProfileCard">شماره کارت</label><input id="managerProfileCard" name="cardNumber" inputmode="numeric" maxlength="16"></div>
+       <div class="form-group"><label for="managerProfileAccount">شماره حساب</label><input id="managerProfileAccount" name="accountNumber" inputmode="numeric"></div>
+       <div class="form-group" style="grid-column:1/-1"><label for="managerProfileSheba">شماره شبا (بدون IR)</label><input id="managerProfileSheba" name="sheba" inputmode="numeric" maxlength="24"></div>
+       <div class="form-group"><label for="managerProfilePhotoFile">تصویر پرسنلی</label><input id="managerProfilePhotoFile" name="photo" type="file" accept="image/jpeg,image/png"><small id="managerPhotoState" class="profile-file-state"></small></div>
+       <div class="form-group"><label for="managerIdentityFile">مدرک هویتی</label><input id="managerIdentityFile" name="identityDocument" type="file" accept="application/pdf,image/jpeg,image/png"><small id="managerIdentityState" class="profile-file-state"></small></div>
+       <div class="form-group" style="grid-column:1/-1"><label for="managerEducationFile">مدرک تحصیلی (PDF/JPG/PNG)</label><input id="managerEducationFile" name="educationDocument" type="file" accept="application/pdf,image/jpeg,image/png"><small id="managerEducationState" class="profile-file-state"></small></div>
+      </div>
+      <div class="modal-actions"><button id="saveManagerProfileBtn" class="success-btn" type="submit">ذخیره تغییرات</button><button class="gray-btn" type="button" onclick="closeManagerProfileModal()">انصراف</button></div>
+     </form>
+    </div>
+   </div>
+ 
    <!-- مودال افزودن / ویرایش سؤال -->
    <div id="questionModal" class="modal" onclick="closeQuestionModalByBackground(event)">
     <div class="modal-box modal-small" onclick="event.stopPropagation()">
@@ -841,6 +879,7 @@ let EXAM_ID = Number(new URLSearchParams(location.search).get("examId")) || 1;
 let exams = [];
 let teacherProfilePhotoObjectUrl = "";
 let currentTeacherIsLegacyAdmin = false;
+let managerPhoneVerificationToken = "";
  
 function getTeacherToken() {
     try { return sessionStorage.getItem(TEACHER_TOKEN_KEY) || ""; } catch (e) { return ""; }
@@ -4002,11 +4041,96 @@ function teacherAccountStatusLabel(profile) {
     return {label:"وضعیت نامشخص",className:""};
 }
  
+async function openManagerProfileModal() {
+    if (!currentTeacherIsLegacyAdmin) return;
+    const modal = document.getElementById("managerProfileModal");
+    const message = document.getElementById("managerProfileMessage");
+    message.textContent = "در حال دریافت اطلاعات پروفایل...";
+    message.className = "message-box";
+    modal.style.display = "block";
+    try {
+        const data = await apiRequest(`/api/teacher/profile?_=${Date.now()}`);
+        const p = data.profile || {};
+        document.getElementById("managerProfileFullName").value = p.fullName || "مدیر اصلی";
+        document.getElementById("managerProfileEmail").value = p.email || "";
+        document.getElementById("managerProfilePhone").value = p.phone || "";
+        managerPhoneVerificationToken = "";
+        document.getElementById("managerPhoneOtp").value = "";
+        document.getElementById("managerProfileDegree").value = p.educationDegree || "";
+        document.getElementById("managerProfileEducation").value = p.educationHistory || "";
+        document.getElementById("managerProfileBank").value = p.bankName || "";
+        document.getElementById("managerProfileAccountHolder").value = p.accountHolder || "";
+        document.getElementById("managerProfileCard").value = p.cardNumber || "";
+        document.getElementById("managerProfileAccount").value = p.accountNumber || "";
+        document.getElementById("managerProfileSheba").value = p.sheba || "";
+        document.getElementById("managerPhotoState").textContent = p.hasPhoto ? "تصویر قبلی ذخیره شده؛ انتخاب فایل جدید آن را جایگزین می‌کند." : "هنوز تصویری ثبت نشده است.";
+        document.getElementById("managerIdentityState").textContent = p.hasIdentityDocument ? "مدرک هویتی ذخیره شده؛ در صورت انتخاب فایل جدید جایگزین می‌شود." : "مدرکی ثبت نشده است.";
+        document.getElementById("managerEducationState").textContent = p.hasEducationDocument ? "مدرک تحصیلی ذخیره شده؛ در صورت انتخاب فایل جدید جایگزین می‌شود." : "مدرکی ثبت نشده است.";
+        message.textContent = "";
+    } catch (error) {
+        message.className = "message-box message-error";
+        message.textContent = "دریافت اطلاعات پروفایل ناموفق بود: " + error.message;
+    }
+}
+function closeManagerProfileModal(event) {
+    if (event && event.target && event.target.id !== "managerProfileModal") return;
+    const modal = document.getElementById("managerProfileModal");
+    if (modal) modal.style.display = "none";
+}
+async function sendManagerPhoneOtp() {
+    const phone = (document.getElementById("managerProfilePhone").value || "").trim();
+    const message = document.getElementById("managerProfileMessage");
+    try {
+        if (!/^09\d{9}$/.test(phone)) throw new Error("شماره موبایل باید با ۰۹ و ۱۱ رقم وارد شود.");
+        await apiRequest("/api/teacher/otp/send", {method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({phone,purpose:"update_phone"})});
+        managerPhoneVerificationToken = "";
+        message.className = "message-box"; message.textContent = "کد تأیید به شماره جدید ارسال شد.";
+    } catch (error) { message.className="message-box message-error"; message.textContent=error.message; }
+}
+async function verifyManagerPhoneOtp() {
+    const phone = (document.getElementById("managerProfilePhone").value || "").trim();
+    const code = (document.getElementById("managerPhoneOtp").value || "").trim();
+    const message = document.getElementById("managerProfileMessage");
+    try {
+        const result = await apiRequest("/api/teacher/otp/verify", {method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({phone,purpose:"update_phone",code})});
+        managerPhoneVerificationToken = result.verificationToken || "";
+        if (!managerPhoneVerificationToken) throw new Error("توکن تأیید از سرور دریافت نشد.");
+        message.className="message-box message-success"; message.textContent="شماره موبایل تأیید شد؛ با ذخیره فرم اعمال می‌شود.";
+    } catch (error) { managerPhoneVerificationToken=""; message.className="message-box message-error"; message.textContent=error.message; }
+}
+ 
+async function saveManagerProfile(event) {
+    event.preventDefault();
+    const form = document.getElementById("managerProfileForm");
+    const message = document.getElementById("managerProfileMessage");
+    const button = document.getElementById("saveManagerProfileBtn");
+    const data = new FormData(form);
+    data.set("phoneVerificationToken", managerPhoneVerificationToken);
+    button.disabled = true; button.textContent = "در حال ذخیره...";
+    message.className = "message-box"; message.textContent = "در حال ذخیره امن اطلاعات...";
+    try {
+        const result = await apiRequest("/api/teacher/profile", {method:"POST",body:data});
+        message.className = "message-box message-success"; message.textContent = result.message || "پروفایل ذخیره شد.";
+        await loadTeacherProfile();
+        setTimeout(() => { const m=document.getElementById("managerProfileModal"); if(m) m.style.display="none"; }, 900);
+    } catch (error) {
+        message.className = "message-box message-error"; message.textContent = "ذخیره انجام نشد: " + error.message;
+    } finally { button.disabled = false; button.textContent = "ذخیره تغییرات"; }
+}
+ 
 async function loadTeacherProfile() {
     const nameEl = document.getElementById("teacherProfileName");
     const statusEl = document.getElementById("teacherProfileStatus");
     const photoEl = document.getElementById("teacherProfilePhoto");
+    const hintEl = document.getElementById("profileEditHint");
+    const barEl = document.getElementById("teacherProfileBar");
     if (!nameEl || !statusEl || !photoEl) return;
+    if (hintEl) hintEl.style.display = currentTeacherIsLegacyAdmin ? "block" : "none";
+    if (barEl) {
+        barEl.style.cursor = currentTeacherIsLegacyAdmin ? "pointer" : "default";
+        barEl.onclick = currentTeacherIsLegacyAdmin ? openManagerProfileModal : null;
+        barEl.title = currentTeacherIsLegacyAdmin ? "ویرایش پروفایل مدیر" : "";
+    }
     try {
         const data = await apiRequest(`/api/teacher/profile?_=${Date.now()}`);
         const profile = data.profile || {};
@@ -4158,9 +4282,14 @@ async function loadAll() {
 })();
  
  
-/* ===== اجرای اولیه: اگر نشست معتبر باشد پنل باز شود، وگرنه ورود ===== */
+/* ===== اجرای اولیه: ورود دستی در هر بار باز کردن پنل ===== */
  
-(async function init() {
+(function init() {
+    // پنل نباید صرفاً با باقی‌ماندن کوکی یا نشست قبلی باز شود.
+    // در هر بار بارگذاری صفحه، فرم ورود نمایش داده می‌شود.
+    setTeacherToken("");
+    showLogin();
+ 
     // اتصال مطمئن رویداد ورود (حتی اگر onclick/onsubmit از کار بیفتد)
     try {
         const form = document.getElementById("loginForm");
@@ -4183,25 +4312,16 @@ async function loadAll() {
     } catch (bindErr) {
         console.error("login bind error:", bindErr);
     }
- 
-    try {
-        const response = await fetch(API_BASE + "/api/teacher/exams?_=" + Date.now(), {
-            method: "GET",
-            credentials: "include",
-            headers: authHeaders()
-        });
-        if (response.ok) {
-            showPanel();
-            await loadAll();
-            return;
-        }
-        setTeacherToken("");
-    } catch (e) {
-        // نشست معتبر نیست یا خطای شبکه
-    }
-    showLogin();
 })();
+ 
+// اگر مرورگر صفحه را از حافظه بازگشت (BFCache) بازیابی کرد، دوباره ورود بخواهد.
+window.addEventListener("pageshow", function (event) {
+    if (event && event.persisted) {
+        setTeacherToken("");
+        showLogin();
+    }
+});
  
 </script>
  </body>
- </html>
+      </html>
