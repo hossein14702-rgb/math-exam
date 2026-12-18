@@ -541,6 +541,7 @@ const upload = await fetch(
           "/api/teacher/profile",
           "/api/teacher/profile-photo",
           "/api/teacher/classes",
+          "/api/teacher/availability",
         ]);
         if (!teacherSession.is_legacy_admin) {
           if (!independentlyAllowedExamApis.has(url.pathname)) {
@@ -551,7 +552,7 @@ const upload = await fetch(
             );
           }
  
-          if (url.pathname !== "/api/teacher/exams" && url.pathname !== "/api/teacher/bank-account" && url.pathname !== "/api/teacher/finance/overview" && url.pathname !== "/api/teacher/profile" && url.pathname !== "/api/teacher/profile-photo" && url.pathname !== "/api/teacher/classes") {
+          if (url.pathname !== "/api/teacher/exams" && url.pathname !== "/api/teacher/bank-account" && url.pathname !== "/api/teacher/finance/overview" && url.pathname !== "/api/teacher/profile" && url.pathname !== "/api/teacher/profile-photo" && url.pathname !== "/api/teacher/classes" && url.pathname !== "/api/teacher/availability") {
             let requestedExamId = Number(url.searchParams.get("examId") || 0);
             let ownedExam = null;
  
@@ -677,6 +678,64 @@ const upload = await fetch(
           return json({ok:true,message:"کلاس حذف شد."},200,cors);
         }
         return json({ok:false,error:"عملیات کلاس نامعتبر است."},400,cors);
+      }
+ 
+      // =========================================================
+      // مرحله دوم: برنامه زمانی مشترک آنلاین و حضوری معلم
+      // =========================================================
+      if (url.pathname === "/api/teacher/availability") {
+        const ownerId = teacherSession.is_legacy_admin ? "legacy_owner" : String(teacherSession.teacher_id);
+        await env.DB.prepare(`CREATE TABLE IF NOT EXISTS teacher_weekly_availability (
+          teacher_id TEXT NOT NULL, weekday INTEGER NOT NULL CHECK(weekday BETWEEN 0 AND 6),
+          enabled INTEGER NOT NULL DEFAULT 0, start_time TEXT NOT NULL DEFAULT '09:00',
+          end_time TEXT NOT NULL DEFAULT '17:00', updated_at TEXT NOT NULL,
+          PRIMARY KEY(teacher_id,weekday))`).run();
+        await env.DB.prepare(`CREATE TABLE IF NOT EXISTS teacher_availability_exceptions (
+          id TEXT PRIMARY KEY, teacher_id TEXT NOT NULL, exception_date TEXT NOT NULL,
+          type TEXT NOT NULL CHECK(type IN ('closed','open')), start_time TEXT, end_time TEXT,
+          note TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL)`).run();
+        if (request.method === "GET") {
+          const [weekly, exceptions] = await Promise.all([
+            env.DB.prepare(`SELECT weekday,enabled,start_time,end_time FROM teacher_weekly_availability WHERE teacher_id=? ORDER BY weekday`).bind(ownerId).all(),
+            env.DB.prepare(`SELECT id,exception_date,type,start_time,end_time,note FROM teacher_availability_exceptions WHERE teacher_id=? AND exception_date>=date('now','-1 day') ORDER BY exception_date,created_at LIMIT 120`).bind(ownerId).all()
+          ]);
+          return json({ok:true,timezone:"Asia/Tehran",weekly:weekly.results||[],exceptions:exceptions.results||[]},200,cors);
+        }
+        if (request.method !== "POST") return json({ok:false,error:"روش درخواست پشتیبانی نمی‌شود."},405,cors);
+        const body = await request.json().catch(()=>({}));
+        const action = String(body.action||"");
+        const validTime = v => typeof v === "string" && /^([01]\d|2[0-3]):[0-5]\d$/.test(v);
+        const validDate = v => typeof v === "string" && /^20\d\d-\d\d-\d\d$/.test(v) && !Number.isNaN(Date.parse(v+"T00:00:00Z")) && new Date(v+"T00:00:00Z").toISOString().slice(0,10)===v;
+        const now = new Date().toISOString();
+        if (action === "save_weekly") {
+          if (!Array.isArray(body.days) || body.days.length !== 7) return json({ok:false,error:"برنامه باید شامل هر هفت روز هفته باشد."},400,cors);
+          const statements=[];
+          for (const d of body.days) {
+            const weekday=Number(d.weekday), enabled=d.enabled?1:0, start=String(d.startTime||""), end=String(d.endTime||"");
+            if (!Number.isInteger(weekday)||weekday<0||weekday>6 || !validTime(start)||!validTime(end) || (enabled && start>=end)) return json({ok:false,error:"روز یا ساعت واردشده معتبر نیست."},400,cors);
+            statements.push(env.DB.prepare(`INSERT INTO teacher_weekly_availability (teacher_id,weekday,enabled,start_time,end_time,updated_at) VALUES (?,?,?,?,?,?) ON CONFLICT(teacher_id,weekday) DO UPDATE SET enabled=excluded.enabled,start_time=excluded.start_time,end_time=excluded.end_time,updated_at=excluded.updated_at`).bind(ownerId,weekday,enabled,start,end,now));
+          }
+          await env.DB.batch(statements);
+          return json({ok:true,message:"برنامه هفتگی ذخیره شد."},200,cors);
+        }
+        if (action === "add_exception") {
+          const date=String(body.date||""), type=String(body.type||"closed"), start=String(body.startTime||""), end=String(body.endTime||""), note=String(body.note||"").trim().slice(0,250);
+          if (!validDate(date) || !["closed","open"].includes(type)) return json({ok:false,error:"تاریخ یا نوع تغییر معتبر نیست."},400,cors);
+          if ((start && !validTime(start)) || (end && !validTime(end)) || (!!start !== !!end) || (start && start>=end)) return json({ok:false,error:"برای ساعت خاص، زمان شروع و پایان معتبر وارد کنید."},400,cors);
+          if (type === "open" && !start) return json({ok:false,error:"برای ساعت اضافه، زمان شروع و پایان الزامی است."},400,cors);
+          if (date < new Date().toLocaleDateString('en-CA',{timeZone:'Asia/Tehran'})) return json({ok:false,error:"ثبت تغییر برای تاریخ گذشته مجاز نیست."},400,cors);
+          const id=crypto.randomUUID();
+          await env.DB.prepare(`INSERT INTO teacher_availability_exceptions (id,teacher_id,exception_date,type,start_time,end_time,note,created_at) VALUES (?,?,?,?,?,?,?,?)`).bind(id,ownerId,date,type,start||null,end||null,note,now).run();
+          return json({ok:true,message:"تغییر تقویم ثبت شد.",id},201,cors);
+        }
+        if (action === "delete_exception") {
+          const id=String(body.id||"");
+          if (!id) return json({ok:false,error:"شناسه تغییر تقویم نامعتبر است."},400,cors);
+          const result=await env.DB.prepare(`DELETE FROM teacher_availability_exceptions WHERE id=? AND teacher_id=?`).bind(id,ownerId).run();
+          if (!result.meta?.changes) return json({ok:false,error:"مورد پیدا نشد."},404,cors);
+          return json({ok:true,message:"تغییر تقویم حذف شد."},200,cors);
+        }
+        return json({ok:false,error:"عملیات تقویم نامعتبر است."},400,cors);
       }
  
       // اطلاعات نمایه و تصویر پرسنلی معلم؛ مالک فقط از نشست معتبر تعیین می‌شود.
