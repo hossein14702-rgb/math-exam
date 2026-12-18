@@ -454,6 +454,7 @@ tr:hover td{background:#fafafa}
     <div id="errorBox" class="error"></div>
     <div class="teacher-tabs" role="tablist" aria-label="بخش‌های پنل معلم">
      <button type="button" class="teacher-tab active" id="teacherTabManagementBtn" role="tab" aria-selected="true" aria-controls="teacherTabManagement" onclick="switchTeacherTab('management')">📝 مدیریت آزمون</button>
+     <button type="button" class="teacher-tab" id="teacherTabClassesBtn" role="tab" aria-selected="false" aria-controls="teacherTabClasses" onclick="switchTeacherTab('classes')">🎓 کلاس‌ها</button>
      <button type="button" class="teacher-tab" id="teacherTabFinanceBtn" role="tab" aria-selected="false" aria-controls="teacherTabFinance" onclick="switchTeacherTab('finance')">💳 درآمد و تسویه</button>
     </div>
     <section id="teacherTabManagement" class="teacher-tab-panel active" role="tabpanel" aria-labelledby="teacherTabManagementBtn">
@@ -755,6 +756,30 @@ tr:hover td{background:#fafafa}
      </div>
     </details>
    </div>
+    </section>
+    <section id="teacherTabClasses" class="teacher-tab-panel" role="tabpanel" aria-labelledby="teacherTabClassesBtn" hidden>
+     <div class="finance-page-card" style="margin-top:14px">
+      <div class="finance-page-heading"><div><h2 class="section-title">🎓 تعریف و مدیریت کلاس‌ها</h2><div class="section-description" style="margin:5px 0 0">هر کلاس دقیقاً یک ساعت است؛ آنلاین فقط یک‌نفره و حضوری با ظرفیت ۱ تا ۳ نفر.</div></div><button type="button" class="finance-refresh" onclick="loadTeacherClasses()">🔄 بروزرسانی</button></div>
+      <div id="classFormMessage" class="finance-note" style="display:none"></div>
+      <form id="teacherClassForm" onsubmit="saveTeacherClass(event)" style="margin-top:14px">
+       <input type="hidden" id="teacherClassId">
+       <div class="settings-grid">
+        <div class="form-group"><label for="teacherClassTitle">عنوان کلاس</label><input id="teacherClassTitle" maxlength="160" required placeholder="مثلاً رفع اشکال ریاضی"></div>
+        <div class="form-group"><label for="teacherClassMode">نوع کلاس</label><select id="teacherClassMode" onchange="toggleTeacherClassFields()"><option value="online">آنلاین خصوصی (فقط یک‌نفره)</option><option value="onsite">حضوری خصوصی (۱ تا ۳ نفر)</option></select></div>
+        <div class="form-group" id="teacherOnlinePriceGroup"><label for="teacherClassPriceOne">قیمت کلاس آنلاین یک‌نفره (تومان)</label><input id="teacherClassPriceOne" type="number" min="1" step="1" required placeholder="مثلاً ۳۰۰۰۰۰"></div>
+        <div class="form-group" id="teacherOnlinePlatformGroup"><label for="teacherClassPlatform">بستر برگزاری آنلاین (اختیاری)</label><input id="teacherClassPlatform" maxlength="100" placeholder="مثلاً اسکای‌روم، گوگل‌میت..."></div>
+        <div class="form-group" id="teacherOnsitePriceOneGroup" style="display:none"><label for="teacherClassPriceOneOnsite">قیمت حضوری برای ۱ نفر (تومان)</label><input id="teacherClassPriceOneOnsite" type="number" min="1" step="1" placeholder="مثلاً ۳۰۰۰۰۰"></div>
+        <div class="form-group" id="teacherOnsitePriceTwoGroup" style="display:none"><label for="teacherClassPriceTwo">قیمت کل کلاس برای ۲ نفر (تومان)</label><input id="teacherClassPriceTwo" type="number" min="1" step="1" placeholder="مثلاً ۴۵۰۰۰۰"></div>
+        <div class="form-group" id="teacherOnsitePriceThreeGroup" style="display:none"><label for="teacherClassPriceThree">قیمت کل کلاس برای ۳ نفر (تومان)</label><input id="teacherClassPriceThree" type="number" min="1" step="1" placeholder="مثلاً ۵۵۰۰۰۰"></div>
+        <div class="form-group" id="teacherClassLocationGroup" style="display:none"><label for="teacherClassLocation">محل برگزاری کلاس حضوری</label><input id="teacherClassLocation" maxlength="500" placeholder="نشانی یا محدوده برگزاری"></div>
+        <div class="form-group full"><label for="teacherClassDescription">توضیحات کلاس (اختیاری)</label><textarea id="teacherClassDescription" rows="3" maxlength="2000" placeholder="موضوعات، شرایط یا توضیحات تکمیلی کلاس..."></textarea></div>
+       </div>
+       <div class="settings-actions"><button class="save-settings-btn" id="teacherClassSaveBtn" type="submit">💾 ذخیره کلاس</button><button type="button" class="gray-btn" onclick="resetTeacherClassForm()">پاک‌کردن فرم</button></div>
+      </form>
+      <h3 style="font-size:16px;margin:24px 0 10px">کلاس‌های تعریف‌شده</h3>
+      <div id="teacherClassesMessage" class="finance-note">در حال دریافت کلاس‌ها...</div>
+      <div class="finance-table-wrap"><table class="finance-table"><thead><tr><th>عنوان</th><th>نوع</th><th>قیمت‌ها</th><th>مدت</th><th>وضعیت</th><th>مالک</th><th>عملیات</th></tr></thead><tbody id="teacherClassesBody"></tbody></table></div>
+     </div>
     </section>
     <section id="teacherTabFinance" class="teacher-tab-panel" role="tabpanel" aria-labelledby="teacherTabFinanceBtn" hidden>
      <div class="finance-page-card">
@@ -4161,27 +4186,52 @@ async function loadTeacherProfile() {
  
 /* ===== جابه‌جایی تب‌های اصلی پنل معلم ===== */
 function switchTeacherTab(tab) {
-    const management = document.getElementById("teacherTabManagement");
-    const finance = document.getElementById("teacherTabFinance");
-    const managementBtn = document.getElementById("teacherTabManagementBtn");
-    const financeBtn = document.getElementById("teacherTabFinanceBtn");
-    const showFinance = tab === "finance";
-    if (!management || !finance || !managementBtn || !financeBtn) return;
-    management.hidden = showFinance;
-    finance.hidden = !showFinance;
-    management.classList.toggle("active", !showFinance);
-    finance.classList.toggle("active", showFinance);
-    managementBtn.classList.toggle("active", !showFinance);
-    financeBtn.classList.toggle("active", showFinance);
-    managementBtn.setAttribute("aria-selected", String(!showFinance));
-    financeBtn.setAttribute("aria-selected", String(showFinance));
-    if (showFinance && !finance.dataset.visited) {
-        finance.dataset.visited = "1";
-        loadTeacherFinance();
-    }
+    const tabs = {
+        management: [document.getElementById("teacherTabManagement"), document.getElementById("teacherTabManagementBtn")],
+        classes: [document.getElementById("teacherTabClasses"), document.getElementById("teacherTabClassesBtn")],
+        finance: [document.getElementById("teacherTabFinance"), document.getElementById("teacherTabFinanceBtn")]
+    };
+    if (!tabs[tab]) return;
+    Object.entries(tabs).forEach(([key, pair]) => {
+        const [panel, button] = pair; const active = key === tab;
+        panel.hidden = !active; panel.classList.toggle("active", active); button.classList.toggle("active", active); button.setAttribute("aria-selected", String(active));
+    });
+    if (tab === "finance" && !tabs.finance[0].dataset.visited) { tabs.finance[0].dataset.visited = "1"; loadTeacherFinance(); }
+    if (tab === "classes" && !tabs.classes[0].dataset.visited) { tabs.classes[0].dataset.visited = "1"; loadTeacherClasses(); }
 }
  
 /* ===== گزارش درآمد و تسویه شخصی معلم ===== */
+/* ===== مدیریت کلاس‌های معلم: مرحله اول ===== */
+let teacherClassesCache = [];
+function toggleTeacherClassFields() {
+    const online = document.getElementById("teacherClassMode").value === "online";
+    ["teacherOnlinePriceGroup","teacherOnlinePlatformGroup"].forEach(id => document.getElementById(id).style.display = online ? "flex" : "none");
+    ["teacherOnsitePriceOneGroup","teacherOnsitePriceTwoGroup","teacherOnsitePriceThreeGroup","teacherClassLocationGroup"].forEach(id => document.getElementById(id).style.display = online ? "none" : "flex");
+    const onlinePrice=document.getElementById("teacherClassPriceOne");
+    onlinePrice.required=online; onlinePrice.disabled=!online;
+    ["teacherClassPriceOneOnsite","teacherClassPriceTwo","teacherClassPriceThree","teacherClassLocation"].forEach(id => { const el=document.getElementById(id); el.required=!online; el.disabled=online; });
+}
+function showClassFormMessage(message, type="success") { const el=document.getElementById("classFormMessage"); el.style.display="block"; el.className="finance-note "+(type==="error"?"warning":""); el.textContent=message; }
+function resetTeacherClassForm() { document.getElementById("teacherClassForm").reset(); document.getElementById("teacherClassId").value=""; document.getElementById("teacherClassMode").value="online"; document.getElementById("teacherClassSaveBtn").textContent="💾 ذخیره کلاس"; toggleTeacherClassFields(); document.getElementById("classFormMessage").style.display="none"; }
+async function saveTeacherClass(event) {
+    event.preventDefault(); const mode=document.getElementById("teacherClassMode").value, id=document.getElementById("teacherClassId").value;
+    const body={action:id?"update":"create",classId:id||undefined,title:document.getElementById("teacherClassTitle").value.trim(),mode,description:document.getElementById("teacherClassDescription").value.trim(),location:document.getElementById("teacherClassLocation").value.trim(),onlinePlatform:document.getElementById("teacherClassPlatform").value.trim(),priceOne:Number(mode==="online"?document.getElementById("teacherClassPriceOne").value:document.getElementById("teacherClassPriceOneOnsite").value),priceTwo:Number(document.getElementById("teacherClassPriceTwo").value||0),priceThree:Number(document.getElementById("teacherClassPriceThree").value||0)};
+    const button=document.getElementById("teacherClassSaveBtn"); button.disabled=true;
+    try { const result=await postJson("/api/teacher/classes",body); showClassFormMessage(result.message||"کلاس ذخیره شد."); resetTeacherClassForm(); await loadTeacherClasses(); }
+    catch(error){showClassFormMessage("ذخیره کلاس انجام نشد: "+error.message,"error");} finally{button.disabled=false;}
+}
+async function loadTeacherClasses() {
+    const message=document.getElementById("teacherClassesMessage"), body=document.getElementById("teacherClassesBody"); message.className="finance-note"; message.textContent="در حال دریافت کلاس‌ها...";
+    try { const data=await apiRequest(`/api/teacher/classes?_=${Date.now()}`); teacherClassesCache=data.classes||[];
+      if(!teacherClassesCache.length){body.innerHTML="";message.textContent="هنوز کلاسی تعریف نشده است.";return;}
+      message.textContent=`${faNumber(teacherClassesCache.length)} کلاس ثبت شده است.`;
+      body.innerHTML=teacherClassesCache.map(c=>{const prices=c.mode==="online"?`تک‌نفره: ${formatPrice(c.priceOne)}`:`۱ نفر: ${formatPrice(c.priceOne)}<br>۲ نفر: ${formatPrice(c.priceTwo)}<br>۳ نفر: ${formatPrice(c.priceThree)}`;const owner=c.ownerName?escapeHtml(c.ownerName):(c.teacherId==="legacy_owner"?"مدیر اصلی":"کلاس من");return `<tr><td>${escapeHtml(c.title)}</td><td>${c.mode==="online"?"آنلاین خصوصی":"حضوری خصوصی"}</td><td>${prices}</td><td>۱ ساعت</td><td>${c.active?'<span class="active-badge">فعال</span>':'<span class="inactive-badge">غیرفعال</span>'}</td><td>${owner}</td><td><div style="display:flex;gap:5px;justify-content:center;flex-wrap:wrap"><button class="gray-btn small-btn" onclick="editTeacherClass('${c.id}')">ویرایش</button><button class="gray-btn small-btn" onclick="toggleTeacherClass('${c.id}')">${c.active?'غیرفعال':'فعال'}</button><button class="danger-btn small-btn" onclick="deleteTeacherClass('${c.id}')">حذف</button></div></td></tr>`;}).join("");
+    } catch(error){message.textContent="دریافت کلاس‌ها ناموفق بود: "+error.message;message.className="finance-note warning";}
+}
+function editTeacherClass(id) { const c=teacherClassesCache.find(x=>x.id===id);if(!c)return;document.getElementById("teacherClassId").value=c.id;document.getElementById("teacherClassTitle").value=c.title;document.getElementById("teacherClassMode").value=c.mode;document.getElementById("teacherClassDescription").value=c.description||"";document.getElementById("teacherClassLocation").value=c.location||"";document.getElementById("teacherClassPlatform").value=c.onlinePlatform||"";document.getElementById("teacherClassPriceOne").value=c.mode==="online"?c.priceOne:"";document.getElementById("teacherClassPriceOneOnsite").value=c.mode==="onsite"?c.priceOne:"";document.getElementById("teacherClassPriceTwo").value=c.priceTwo||"";document.getElementById("teacherClassPriceThree").value=c.priceThree||"";document.getElementById("teacherClassSaveBtn").textContent="💾 ذخیره تغییرات";toggleTeacherClassFields();document.getElementById("teacherClassForm").scrollIntoView({behavior:"smooth",block:"start"}); }
+async function toggleTeacherClass(id) { const c=teacherClassesCache.find(x=>x.id===id);if(!c)return;try{await postJson("/api/teacher/classes",{action:"toggle",classId:id,active:!c.active});await loadTeacherClasses();}catch(error){alert("تغییر وضعیت کلاس ناموفق بود: "+error.message);} }
+async function deleteTeacherClass(id) { const c=teacherClassesCache.find(x=>x.id===id);if(!c||!confirm(`کلاس «${c.title}» حذف شود؟`))return;try{await postJson("/api/teacher/classes",{action:"delete",classId:id});await loadTeacherClasses();}catch(error){alert("حذف کلاس ناموفق بود: "+error.message);} }
+ 
 function financeStatusLabel(status) {
     const labels = {pending:"در انتظار بررسی",held:"در انتظار آزادسازی",available:"آماده تسویه",queued:"در صف تسویه",processing:"در حال پردازش",approved:"تأییدشده برای پرداخت",paid:"پرداخت‌شده",failed:"ناموفق",rejected:"ردشده"};
     return labels[String(status || "").toLowerCase()] || (status || "نامشخص");
@@ -4285,6 +4335,7 @@ async function loadAll() {
 /* ===== اجرای اولیه: ورود دستی در هر بار باز کردن پنل ===== */
  
 (function init() {
+    try { toggleTeacherClassFields(); } catch (e) {}
     // پنل نباید صرفاً با باقی‌ماندن کوکی یا نشست قبلی باز شود.
     // در هر بار بارگذاری صفحه، فرم ورود نمایش داده می‌شود.
     setTeacherToken("");
@@ -4324,4 +4375,4 @@ window.addEventListener("pageshow", function (event) {
  
 </script>
  </body>
-      </html>
+        </html>
