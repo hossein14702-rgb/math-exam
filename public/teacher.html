@@ -780,6 +780,25 @@ tr:hover td{background:#fafafa}
       <div id="teacherClassesMessage" class="finance-note">در حال دریافت کلاس‌ها...</div>
       <div class="finance-table-wrap"><table class="finance-table"><thead><tr><th>عنوان</th><th>نوع</th><th>قیمت‌ها</th><th>مدت</th><th>وضعیت</th><th>مالک</th><th>عملیات</th></tr></thead><tbody id="teacherClassesBody"></tbody></table></div>
      </div>
+     <div class="finance-page-card" style="margin-top:14px">
+      <div class="finance-page-heading"><div><h2 class="section-title">🗓️ برنامه کاری و تقویم مشترک</h2><div class="section-description" style="margin:5px 0 0">این برنامه برای تمام کلاس‌های آنلاین و حضوری شما مشترک است؛ هر ساعت فقط به یک کلاس اختصاص پیدا می‌کند.</div></div><button type="button" class="finance-refresh" onclick="loadTeacherAvailability()">🔄 بروزرسانی</button></div>
+      <div class="finance-note">منطقه زمانی تقویم: ایران (Asia/Tehran). مدت هر نوبت ۶۰ دقیقه است. رزرو همان روز و رزرو با فاصله کمتر از ۲۴ ساعت مجاز نخواهد بود.</div>
+      <h3 style="font-size:16px;margin:18px 0 10px">ساعت کاری هفتگی</h3>
+      <div id="teacherWeeklyAvailability" class="settings-grid"><div class="finance-note">در حال دریافت برنامه...</div></div>
+      <div class="settings-actions"><button type="button" class="save-settings-btn" onclick="saveTeacherWeeklyAvailability()">💾 ذخیره برنامه هفتگی</button></div>
+      <h3 style="font-size:16px;margin:24px 0 10px">تعطیلی، مرخصی و ساعت اضافه</h3>
+      <div class="settings-grid">
+       <div class="form-group"><label for="availabilityExceptionDate">تاریخ</label><input id="availabilityExceptionDate" type="date"></div>
+       <div class="form-group"><label for="availabilityExceptionType">نوع تغییر</label><select id="availabilityExceptionType" onchange="toggleAvailabilityExceptionTimes()"><option value="closed">تعطیلی / مرخصی (بستن روز یا ساعت)</option><option value="open">افزودن ساعت کاری خارج از برنامه</option></select></div>
+       <div class="form-group" id="availabilityExceptionStartGroup"><label for="availabilityExceptionStart">از ساعت (اختیاری برای بستن کل روز)</label><input id="availabilityExceptionStart" type="time"></div>
+       <div class="form-group" id="availabilityExceptionEndGroup"><label for="availabilityExceptionEnd">تا ساعت</label><input id="availabilityExceptionEnd" type="time"></div>
+       <div class="form-group full"><label for="availabilityExceptionNote">توضیح (اختیاری)</label><input id="availabilityExceptionNote" maxlength="250" placeholder="مثلاً مرخصی یا جلسه خارج از برنامه"></div>
+      </div>
+      <div class="settings-actions"><button type="button" class="save-settings-btn" onclick="addTeacherAvailabilityException()">ثبت تغییر تقویم</button></div>
+      <div id="teacherAvailabilityExceptions" class="finance-note" style="margin-top:12px">در حال دریافت تغییرات تقویم...</div>
+      <h3 style="font-size:16px;margin:24px 0 10px">پیش‌نمایش ۱۴ روز آینده</h3>
+      <div id="teacherAvailabilityPreview" class="finance-table-wrap"><div class="finance-note">در حال ساخت تقویم...</div></div>
+     </div>
     </section>
     <section id="teacherTabFinance" class="teacher-tab-panel" role="tabpanel" aria-labelledby="teacherTabFinanceBtn" hidden>
      <div class="finance-page-card">
@@ -4197,7 +4216,7 @@ function switchTeacherTab(tab) {
         panel.hidden = !active; panel.classList.toggle("active", active); button.classList.toggle("active", active); button.setAttribute("aria-selected", String(active));
     });
     if (tab === "finance" && !tabs.finance[0].dataset.visited) { tabs.finance[0].dataset.visited = "1"; loadTeacherFinance(); }
-    if (tab === "classes" && !tabs.classes[0].dataset.visited) { tabs.classes[0].dataset.visited = "1"; loadTeacherClasses(); }
+    if (tab === "classes" && !tabs.classes[0].dataset.visited) { tabs.classes[0].dataset.visited = "1"; loadTeacherClasses(); loadTeacherAvailability(); }
 }
  
 /* ===== گزارش درآمد و تسویه شخصی معلم ===== */
@@ -4231,6 +4250,28 @@ async function loadTeacherClasses() {
 function editTeacherClass(id) { const c=teacherClassesCache.find(x=>x.id===id);if(!c)return;document.getElementById("teacherClassId").value=c.id;document.getElementById("teacherClassTitle").value=c.title;document.getElementById("teacherClassMode").value=c.mode;document.getElementById("teacherClassDescription").value=c.description||"";document.getElementById("teacherClassLocation").value=c.location||"";document.getElementById("teacherClassPlatform").value=c.onlinePlatform||"";document.getElementById("teacherClassPriceOne").value=c.mode==="online"?c.priceOne:"";document.getElementById("teacherClassPriceOneOnsite").value=c.mode==="onsite"?c.priceOne:"";document.getElementById("teacherClassPriceTwo").value=c.priceTwo||"";document.getElementById("teacherClassPriceThree").value=c.priceThree||"";document.getElementById("teacherClassSaveBtn").textContent="💾 ذخیره تغییرات";toggleTeacherClassFields();document.getElementById("teacherClassForm").scrollIntoView({behavior:"smooth",block:"start"}); }
 async function toggleTeacherClass(id) { const c=teacherClassesCache.find(x=>x.id===id);if(!c)return;try{await postJson("/api/teacher/classes",{action:"toggle",classId:id,active:!c.active});await loadTeacherClasses();}catch(error){alert("تغییر وضعیت کلاس ناموفق بود: "+error.message);} }
 async function deleteTeacherClass(id) { const c=teacherClassesCache.find(x=>x.id===id);if(!c||!confirm(`کلاس «${c.title}» حذف شود؟`))return;try{await postJson("/api/teacher/classes",{action:"delete",classId:id});await loadTeacherClasses();}catch(error){alert("حذف کلاس ناموفق بود: "+error.message);} }
+ 
+/* ===== برنامه زمانی مشترک معلم: مرحله دوم ===== */
+const teacherWeekdayNames=["یکشنبه","دوشنبه","سه‌شنبه","چهارشنبه","پنجشنبه","جمعه","شنبه"];
+let teacherAvailabilityState={weekly:[],exceptions:[]};
+function availabilityEsc(v){return String(v??"").replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
+async function loadTeacherAvailability(){
+ const box=document.getElementById('teacherWeeklyAvailability');if(!box)return;
+ try{const d=await apiRequest(`/api/teacher/availability?_=${Date.now()}`);teacherAvailabilityState=d;
+ const byDay=new Map((d.weekly||[]).map(x=>[Number(x.weekday),x]));
+ box.innerHTML=teacherWeekdayNames.map((name,i)=>{const x=byDay.get(i)||{};const enabled=Number(x.enabled)===1;return `<div class="form-group" style="border:1px solid var(--border-color,#ddd);border-radius:10px;padding:10px"><label style="display:flex;align-items:center;gap:8px"><input type="checkbox" id="availabilityDay${i}" ${enabled?'checked':''} onchange="toggleAvailabilityDay(${i})"> ${name}</label><div style="display:flex;gap:8px;margin-top:8px"><input type="time" id="availabilityStart${i}" value="${availabilityEsc(x.start_time||'09:00')}" aria-label="شروع ${name}"><input type="time" id="availabilityEnd${i}" value="${availabilityEsc(x.end_time||'17:00')}" aria-label="پایان ${name}"></div></div>`;}).join('');
+ teacherWeekdayNames.forEach((_,i)=>toggleAvailabilityDay(i));
+ renderTeacherAvailabilityExceptions();renderTeacherAvailabilityPreview();
+ }catch(e){box.innerHTML=`<div class="finance-note warning">دریافت برنامه زمانی ناموفق بود: ${availabilityEsc(e.message)}</div>`;}
+}
+function toggleAvailabilityDay(i){const a=document.getElementById(`availabilityStart${i}`),b=document.getElementById(`availabilityEnd${i}`);a.disabled=b.disabled=!document.getElementById(`availabilityDay${i}`).checked;}
+async function saveTeacherWeeklyAvailability(){const days=teacherWeekdayNames.map((_,weekday)=>({weekday,enabled:document.getElementById(`availabilityDay${weekday}`).checked,startTime:document.getElementById(`availabilityStart${weekday}`).value,endTime:document.getElementById(`availabilityEnd${weekday}`).value}));try{const r=await postJson('/api/teacher/availability',{action:'save_weekly',days});alert(r.message||'برنامه ذخیره شد.');await loadTeacherAvailability();}catch(e){alert('ذخیره برنامه ناموفق بود: '+e.message);}}
+function toggleAvailabilityExceptionTimes(){const open=document.getElementById('availabilityExceptionType').value==='open';document.getElementById('availabilityExceptionStartGroup').style.display=open?'block':'block';document.getElementById('availabilityExceptionStart').required=open;document.getElementById('availabilityExceptionEnd').required=open;document.getElementById('availabilityExceptionStart').placeholder=open?'الزامی':'';}
+async function addTeacherAvailabilityException(){const body={action:'add_exception',date:document.getElementById('availabilityExceptionDate').value,type:document.getElementById('availabilityExceptionType').value,startTime:document.getElementById('availabilityExceptionStart').value,endTime:document.getElementById('availabilityExceptionEnd').value,note:document.getElementById('availabilityExceptionNote').value};try{const r=await postJson('/api/teacher/availability',body);alert(r.message||'ثبت شد.');document.getElementById('availabilityExceptionStart').value='';document.getElementById('availabilityExceptionEnd').value='';document.getElementById('availabilityExceptionNote').value='';await loadTeacherAvailability();}catch(e){alert('ثبت تغییر تقویم ناموفق بود: '+e.message);}}
+async function deleteTeacherAvailabilityException(id){if(!confirm('این تغییر از تقویم حذف شود؟'))return;try{await postJson('/api/teacher/availability',{action:'delete_exception',id});await loadTeacherAvailability();}catch(e){alert('حذف تغییر ناموفق بود: '+e.message);}}
+function renderTeacherAvailabilityExceptions(){const box=document.getElementById('teacherAvailabilityExceptions');const rows=teacherAvailabilityState.exceptions||[];if(!rows.length){box.textContent='برای روزهای آینده تعطیلی یا ساعت اضافه‌ای ثبت نشده است.';return;}box.innerHTML=`<div class="finance-table-wrap"><table class="finance-table"><thead><tr><th>تاریخ</th><th>نوع</th><th>ساعت</th><th>توضیح</th><th>عملیات</th></tr></thead><tbody>${rows.map(x=>`<tr><td>${availabilityEsc(x.exception_date)}</td><td>${x.type==='closed'?'تعطیلی / مرخصی':'ساعت اضافه'}</td><td>${x.start_time?availabilityEsc(x.start_time)+' تا '+availabilityEsc(x.end_time):'کل روز'}</td><td>${availabilityEsc(x.note||'—')}</td><td><button type="button" class="gray-btn" onclick="deleteTeacherAvailabilityException('${availabilityEsc(x.id)}')">حذف</button></td></tr>`).join('')}</tbody></table></div>`;}
+function tehranDateOffset(n){const d=new Date(Date.now()+n*86400000);return new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Tehran',year:'numeric',month:'2-digit',day:'2-digit'}).format(d);}
+function renderTeacherAvailabilityPreview(){const box=document.getElementById('teacherAvailabilityPreview');if(!box)return;const weekly=new Map((teacherAvailabilityState.weekly||[]).map(x=>[Number(x.weekday),x]));const ex=teacherAvailabilityState.exceptions||[];const rows=[];for(let n=0;n<14;n++){const date=tehranDateOffset(n);const weekday=new Date(date+'T12:00:00Z').getUTCDay();const w=weekly.get(weekday);let slots=[];if(w&&Number(w.enabled)===1){let [h,m]=String(w.start_time).split(':').map(Number),[eh,em]=String(w.end_time).split(':').map(Number);let cur=h*60+m,end=eh*60+em;while(cur+60<=end){slots.push(`${String(Math.floor(cur/60)).padStart(2,'0')}:${String(cur%60).padStart(2,'0')}`);cur+=60;}}const dayEx=ex.filter(x=>x.exception_date===date);for(const x of dayEx){if(x.type==='closed'){if(!x.start_time)slots=[];else{const a=x.start_time.split(':').reduce((v,z)=>v*60+Number(z),0),b=x.end_time.split(':').reduce((v,z)=>v*60+Number(z),0);slots=slots.filter(t=>{const st=t.split(':').reduce((v,z)=>v*60+Number(z),0);return !(st<b&&st+60>a);});}}else if(x.type==='open'){let [h,m]=x.start_time.split(':').map(Number),[eh,em]=x.end_time.split(':').map(Number),cur=h*60+m,end=eh*60+em;while(cur+60<=end){const t=`${String(Math.floor(cur/60)).padStart(2,'0')}:${String(cur%60).padStart(2,'0')}`;if(!slots.includes(t))slots.push(t);cur+=60;}}}slots.sort();rows.push(`<tr><td>${date}</td><td>${slots.length?slots.map(t=>`<span style="display:inline-block;padding:3px 7px;margin:2px;border-radius:6px;background:#fff;border:1px solid #bbb">${t}</span>`).join(''):'—'}</td></tr>`);}box.innerHTML=`<table class="finance-table"><thead><tr><th>تاریخ (ایران)</th><th>ساعت‌های کاری قابل ارائه طبق برنامه</th></tr></thead><tbody>${rows.join('')}</tbody></table><div class="finance-note">این بخش پیش‌نمایش ساعات کاری است؛ رزرو همان روز مجاز نیست و زمان رزرو باید حداقل ۲۴ ساعت جلوتر باشد. رزرو و پرداخت دانش‌آموز در مرحله بعد فعال می‌شود.</div>`;}
  
 function financeStatusLabel(status) {
     const labels = {pending:"در انتظار بررسی",held:"در انتظار آزادسازی",available:"آماده تسویه",queued:"در صف تسویه",processing:"در حال پردازش",approved:"تأییدشده برای پرداخت",paid:"پرداخت‌شده",failed:"ناموفق",rejected:"ردشده"};
@@ -4375,4 +4416,4 @@ window.addEventListener("pageshow", function (event) {
  
 </script>
  </body>
-        </html>
+ </html>
