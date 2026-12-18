@@ -917,25 +917,6 @@ tr:hover td{background:#fafafa}
   </div>
   <!-- end #panelSection -->
   <script>
-// تشخیص مرحله اجرای اسکریپت؛ این بخش عمداً اولین دستور اجرایی صفحه است.
-try {
-    const __tag = document.getElementById("loginBuildTag");
-    if (__tag) __tag.textContent = "build: login-fix-v5 · script-start";
-    document.addEventListener("click", function (event) {
-        const target = event.target && event.target.closest ? event.target.closest("#loginBtn") : null;
-        if (!target) return;
-        const message = document.getElementById("loginMessage");
-        if (message) {
-            message.textContent = "کلیک دریافت شد؛ در حال بررسی اجرای دکمه ورود...";
-            message.className = "login-message success";
-            message.style.display = "block";
-        }
-        if (__tag) __tag.textContent = "build: login-fix-v5 · click-seen";
-    }, true);
-} catch (__diagnosticError) {
-    console.error("login diagnostic bootstrap:", __diagnosticError);
-}
- 
 const API_BASE = window.location.origin;
 const TEACHER_TOKEN_KEY = "azmoon_teacher_token";
 let EXAM_ID = Number(new URLSearchParams(location.search).get("examId")) || 1;
@@ -1282,7 +1263,7 @@ async function handleLogin(event) {
             });
         }
         const tag = document.getElementById("loginBuildTag");
-        if (tag) tag.textContent = "build: login-fix-v5 · script-ok";
+        if (tag) tag.textContent = "build: login-fix-v4 · script-ok";
     } catch (e) {
         console.error("bindLoginControls:", e);
         try { alert("خطا در اتصال دکمه ورود: " + e.message); } catch (e2) {}
@@ -4438,4 +4419,4 @@ window.addEventListener("pageshow", function (event) {
  
 </script>
  </body>
-                                                                                                                                                                                         </html>
+       </html>
