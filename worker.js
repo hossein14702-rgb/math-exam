@@ -540,6 +540,7 @@ const upload = await fetch(
           "/api/teacher/finance/overview",
           "/api/teacher/profile",
           "/api/teacher/profile-photo",
+          "/api/teacher/classes",
         ]);
         if (!teacherSession.is_legacy_admin) {
           if (!independentlyAllowedExamApis.has(url.pathname)) {
@@ -550,7 +551,7 @@ const upload = await fetch(
             );
           }
  
-          if (url.pathname !== "/api/teacher/exams" && url.pathname !== "/api/teacher/bank-account" && url.pathname !== "/api/teacher/finance/overview" && url.pathname !== "/api/teacher/profile" && url.pathname !== "/api/teacher/profile-photo") {
+          if (url.pathname !== "/api/teacher/exams" && url.pathname !== "/api/teacher/bank-account" && url.pathname !== "/api/teacher/finance/overview" && url.pathname !== "/api/teacher/profile" && url.pathname !== "/api/teacher/profile-photo" && url.pathname !== "/api/teacher/classes") {
             let requestedExamId = Number(url.searchParams.get("examId") || 0);
             let ownedExam = null;
  
@@ -595,6 +596,88 @@ const upload = await fetch(
       }
  
  
+ 
+      // =========================================================
+      // مرحله اول کلاس‌ها: تعریف و مدیریت کلاس آنلاین/حضوری
+      // مالکیت همیشه از نشست معتبر استخراج می‌شود.
+      // =========================================================
+      if (url.pathname === "/api/teacher/classes") {
+        await env.DB.prepare(`CREATE TABLE IF NOT EXISTS teacher_classes (
+          id TEXT PRIMARY KEY,
+          teacher_id TEXT NOT NULL,
+          title TEXT NOT NULL,
+          mode TEXT NOT NULL CHECK(mode IN ('online','onsite')),
+          description TEXT NOT NULL DEFAULT '',
+          location TEXT NOT NULL DEFAULT '',
+          online_platform TEXT NOT NULL DEFAULT '',
+          price_one INTEGER NOT NULL DEFAULT 0,
+          price_two INTEGER NOT NULL DEFAULT 0,
+          price_three INTEGER NOT NULL DEFAULT 0,
+          duration_minutes INTEGER NOT NULL DEFAULT 60 CHECK(duration_minutes=60),
+          active INTEGER NOT NULL DEFAULT 1,
+          created_at TEXT NOT NULL,
+          updated_at TEXT NOT NULL
+        )`).run();
+        if (request.method === "GET") {
+          const result = teacherSession.is_legacy_admin
+            ? await env.DB.prepare(`SELECT c.*, COALESCE(NULLIF(p.full_name,''), 'مدیر اصلی') AS owner_name FROM teacher_classes c LEFT JOIN platform_teachers p ON p.id=c.teacher_id ORDER BY c.created_at DESC`).all()
+            : await env.DB.prepare(`SELECT c.* FROM teacher_classes c WHERE c.teacher_id=? ORDER BY c.created_at DESC`).bind(teacherSession.teacher_id).all();
+          return json({ok:true, classes:(result.results||[]).map(c=>({
+            id:c.id, teacherId:c.teacher_id, ownerName:c.owner_name||null, title:c.title, mode:c.mode,
+            description:c.description||'', location:c.location||'', onlinePlatform:c.online_platform||'',
+            priceOne:Number(c.price_one||0), priceTwo:Number(c.price_two||0), priceThree:Number(c.price_three||0),
+            durationMinutes:60, active:Number(c.active)===1, createdAt:c.created_at, updatedAt:c.updated_at
+          }))},200,cors);
+        }
+        if (request.method !== "POST") return json({ok:false,error:"روش درخواست پشتیبانی نمی‌شود."},405,cors);
+        const body=await request.json().catch(()=>({}));
+        const action=String(body.action||"create");
+        const now=new Date().toISOString();
+        const validPrice=v=>Number.isSafeInteger(Number(v)) && Number(v)>=0 && Number(v)<=1000000000;
+        if (action==="create" || action==="update") {
+          const title=String(body.title||"").trim().slice(0,160);
+          const mode=String(body.mode||"");
+          const description=String(body.description||"").trim().slice(0,2000);
+          const location=String(body.location||"").trim().slice(0,500);
+          const onlinePlatform=String(body.onlinePlatform||"").trim().slice(0,100);
+          const p1=Number(body.priceOne), p2=Number(body.priceTwo||0), p3=Number(body.priceThree||0);
+          if(title.length<3 || !["online","onsite"].includes(mode)) return json({ok:false,error:"عنوان کلاس و نوع کلاس را به‌درستی وارد کنید."},400,cors);
+          if(mode==="online" && (!validPrice(p1)||p1<=0)) return json({ok:false,error:"قیمت کلاس آنلاین باید عددی بیشتر از صفر باشد."},400,cors);
+          if(mode==="onsite" && (!validPrice(p1)||!validPrice(p2)||!validPrice(p3)||p1<=0||p2<=0||p3<=0)) return json({ok:false,error:"برای کلاس حضوری قیمت هر سه ظرفیت ۱، ۲ و ۳ نفر را وارد کنید."},400,cors);
+          if(mode==="onsite" && !location) return json({ok:false,error:"محل برگزاری کلاس حضوری الزامی است."},400,cors);
+          if(action==="create") {
+            const id=crypto.randomUUID();
+            const owner=teacherSession.is_legacy_admin?"legacy_owner":String(teacherSession.teacher_id);
+            await env.DB.prepare(`INSERT INTO teacher_classes (id,teacher_id,title,mode,description,location,online_platform,price_one,price_two,price_three,duration_minutes,active,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,60,1,?,?)`)
+              .bind(id,owner,title,mode,description,location,onlinePlatform,p1,mode==="onsite"?p2:0,mode==="onsite"?p3:0,now,now).run();
+            return json({ok:true,message:"کلاس با موفقیت ایجاد شد.",classId:id},201,cors);
+          }
+          const id=String(body.classId||"");
+          const current=teacherSession.is_legacy_admin
+            ? await env.DB.prepare(`SELECT id,teacher_id FROM teacher_classes WHERE id=?`).bind(id).first()
+            : await env.DB.prepare(`SELECT id,teacher_id FROM teacher_classes WHERE id=? AND teacher_id=?`).bind(id,teacherSession.teacher_id).first();
+          if(!current) return json({ok:false,error:"کلاس پیدا نشد یا اجازه ویرایش آن را ندارید."},404,cors);
+          await env.DB.prepare(`UPDATE teacher_classes SET title=?,mode=?,description=?,location=?,online_platform=?,price_one=?,price_two=?,price_three=?,updated_at=? WHERE id=?`)
+            .bind(title,mode,description,location,onlinePlatform,p1,mode==="onsite"?p2:0,mode==="onsite"?p3:0,now,id).run();
+          return json({ok:true,message:"تغییرات کلاس ذخیره شد."},200,cors);
+        }
+        const id=String(body.classId||"");
+        if(!id) return json({ok:false,error:"شناسه کلاس نامعتبر است."},400,cors);
+        const current=teacherSession.is_legacy_admin
+          ? await env.DB.prepare(`SELECT id FROM teacher_classes WHERE id=?`).bind(id).first()
+          : await env.DB.prepare(`SELECT id FROM teacher_classes WHERE id=? AND teacher_id=?`).bind(id,teacherSession.teacher_id).first();
+        if(!current) return json({ok:false,error:"کلاس پیدا نشد یا اجازه مدیریت آن را ندارید."},404,cors);
+        if(action==="toggle") {
+          const active=body.active===true||body.active===1||body.active==="1"?1:0;
+          await env.DB.prepare(`UPDATE teacher_classes SET active=?,updated_at=? WHERE id=?`).bind(active,now,id).run();
+          return json({ok:true,message:active?"کلاس فعال شد.":"کلاس غیرفعال شد."},200,cors);
+        }
+        if(action==="delete") {
+          await env.DB.prepare(`DELETE FROM teacher_classes WHERE id=?`).bind(id).run();
+          return json({ok:true,message:"کلاس حذف شد."},200,cors);
+        }
+        return json({ok:false,error:"عملیات کلاس نامعتبر است."},400,cors);
+      }
  
       // اطلاعات نمایه و تصویر پرسنلی معلم؛ مالک فقط از نشست معتبر تعیین می‌شود.
       if (request.method === "GET" && url.pathname === "/api/teacher/profile") {
