@@ -4274,8 +4274,104 @@ async function deleteTeacherAvailabilityException(id){if(!confirm('این تغی
 function renderTeacherAvailabilityExceptions(){const box=document.getElementById('teacherAvailabilityExceptions');const rows=teacherAvailabilityState.exceptions||[];if(!rows.length){box.textContent='برای روزهای آینده تعطیلی یا ساعت اضافه‌ای ثبت نشده است.';return;}box.innerHTML=`<div class="finance-table-wrap"><table class="finance-table"><thead><tr><th>تاریخ</th><th>نوع</th><th>ساعت</th><th>توضیح</th><th>عملیات</th></tr></thead><tbody>${rows.map(x=>`<tr><td>${availabilityEsc(formatGregorianDateAsJalali(x.exception_date))}</td><td>${x.type==='closed'?'تعطیلی / مرخصی':'ساعت اضافه'}</td><td>${x.start_time?availabilityEsc(x.start_time)+' تا '+availabilityEsc(x.end_time):'کل روز'}</td><td>${availabilityEsc(x.note||'—')}</td><td><button type="button" class="gray-btn" onclick="deleteTeacherAvailabilityException('${availabilityEsc(x.id)}')">حذف</button></td></tr>`).join('')}</tbody></table></div>`;}
 function tehranDateOffset(n){const now=new Date();const p=new Intl.DateTimeFormat('en-US',{timeZone:'Asia/Tehran',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(now);const v=t=>Number(p.find(x=>x.type===t).value);const d=new Date(Date.UTC(v('year'),v('month')-1,v('day')+n));return `${d.getUTCFullYear()}-${String(d.getUTCMonth()+1).padStart(2,'0')}-${String(d.getUTCDate()).padStart(2,'0')}`;}
 function formatGregorianDateAsJalali(iso){const m=String(iso||'').match(/^(\d{4})-(\d{2})-(\d{2})$/);if(!m)return iso||'—';const j=gregorianToJalali(Number(m[1]),Number(m[2]),Number(m[3]));return formatJalaliDate(j[0],j[1],j[2]);}
-function renderTeacherAvailabilityPreview(){const box=document.getElementById('teacherAvailabilityPreview');if(!box)return;const weekly=new Map((teacherAvailabilityState.weekly||[]).map(x=>[Number(x.weekday),x]));const ex=teacherAvailabilityState.exceptions||[];const rows=[];for(let n=0;n<14;n++){const date=tehranDateOffset(n);const weekday=new Date(date+'T12:00:00Z').getUTCDay();const w=weekly.get(weekday);let slots=[];if(w&&Number(w.enabled)===1){let [h,m]=String(w.start_time).split(':').map(Number),[eh,em]=String(w.end_time).split(':').map(Number);let cur=h*60+m,end=eh*60+em;while(cur+60<=end){slots.push(`${String(Math.floor(cur/60)).padStart(2,'0')}:${String(cur%60).padStart(2,'0')}`);cur+=60;}}const dayEx=ex.filter(x=>x.exception_date===date);for(const x of dayEx){if(x.type==='closed'){if(!x.start_time)slots=[];else{const a=x.start_time.split(':').reduce((v,z)=>v*60+Number(z),0),b=x.end_time.split(':').reduce((v,z)=>v*60+Number(z),0);slots=slots.filter(t=>{const st=t.split(':').reduce((v,z)=>v*60+Number(z),0);return !(st<b&&st+60>a);});}}else if(x.type==='open'){let [h,m]=x.start_time.split(':').map(Number),[eh,em]=x.end_time.split(':').map(Number),cur=h*60+m,end=eh*60+em;while(cur+60<=end){const t=`${String(Math.floor(cur/60)).padStart(2,'0')}:${String(cur%60).padStart(2,'0')}`;if(!slots.includes(t))slots.push(t);cur+=60;}}}slots.sort();rows.push(`<tr><td>${availabilityEsc(formatGregorianDateAsJalali(date))}</td><td>${slots.length?slots.map(t=>`<span style="display:inline-block;padding:3px 7px;margin:2px;border-radius:6px;background:#fff;border:1px solid #bbb">${t}</span>`).join(''):'—'}</td></tr>`);}box.innerHTML=`<table class="finance-table"><thead><tr><th>تاریخ (ایران)</th><th>ساعت‌های کاری قابل ارائه طبق برنامه</th></tr></thead><tbody>${rows.join('')}</tbody></table><div class="finance-note">این بخش پیش‌نمایش ساعات کاری است؛ رزرو همان روز مجاز نیست و زمان رزرو باید حداقل ۲۴ ساعت جلوتر باشد. رزرو و پرداخت دانش‌آموز در مرحله بعد فعال می‌شود.</div>`;}
- 
+
+function renderTeacherAvailabilityPreview(){
+    const box=document.getElementById('teacherAvailabilityPreview');
+    if(!box)return;
+
+    const weekdayNames=[
+        'یکشنبه','دوشنبه','سه‌شنبه','چهارشنبه',
+        'پنجشنبه','جمعه','شنبه'
+    ];
+
+    const weekly=new Map(
+        (teacherAvailabilityState.weekly||[])
+        .map(x=>[Number(x.weekday),x])
+    );
+
+    const ex=teacherAvailabilityState.exceptions||[];
+    const rows=[];
+
+    for(let n=0;n<14;n++){
+        const date=tehranDateOffset(n);
+        const weekday=new Date(date+'T12:00:00Z').getUTCDay();
+        const weekdayName=weekdayNames[weekday];
+        const w=weekly.get(weekday);
+        let slots=[];
+
+        if(w&&Number(w.enabled)===1){
+            let [h,m]=String(w.start_time).split(':').map(Number);
+            let [eh,em]=String(w.end_time).split(':').map(Number);
+            let cur=h*60+m,end=eh*60+em;
+
+            while(cur+60<=end){
+                slots.push(
+                    `${String(Math.floor(cur/60)).padStart(2,'0')}:${String(cur%60).padStart(2,'0')}`
+                );
+                cur+=60;
+            }
+        }
+
+        const dayEx=ex.filter(x=>x.exception_date===date);
+
+        for(const x of dayEx){
+            if(x.type==='closed'){
+                if(!x.start_time)slots=[];
+                else{
+                    const a=x.start_time.split(':').reduce((v,z)=>v*60+Number(z),0);
+                    const b=x.end_time.split(':').reduce((v,z)=>v*60+Number(z),0);
+                    slots=slots.filter(t=>{
+                        const st=t.split(':').reduce((v,z)=>v*60+Number(z),0);
+                        return !(st<b&&st+60>a);
+                    });
+                }
+            }else if(x.type==='open'){
+                let [h,m]=x.start_time.split(':').map(Number);
+                let [eh,em]=x.end_time.split(':').map(Number);
+                let cur=h*60+m,end=eh*60+em;
+
+                while(cur+60<=end){
+                    const t=`${String(Math.floor(cur/60)).padStart(2,'0')}:${String(cur%60).padStart(2,'0')}`;
+                    if(!slots.includes(t))slots.push(t);
+                    cur+=60;
+                }
+            }
+        }
+
+        slots.sort();
+
+        rows.push(`
+            <tr>
+                <td>
+                    <strong>${weekdayName}</strong>
+                    <br>
+                    ${availabilityEsc(formatGregorianDateAsJalali(date))}
+                </td>
+                <td>
+                    ${slots.length
+                        ?slots.map(t=>`<span style="display:inline-block;padding:3px 7px;margin:2px;border-radius:6px;background:#fff;border:1px solid #bbb">${t}</span>`).join('')
+                        :'—'}
+                </td>
+            </tr>
+        `);
+    }
+
+    box.innerHTML=`
+        <table class="finance-table">
+            <thead>
+                <tr>
+                    <th>روز هفته و تاریخ شمسی</th>
+                    <th>ساعت‌های کاری قابل ارائه طبق برنامه</th>
+                </tr>
+            </thead>
+            <tbody>${rows.join('')}</tbody>
+        </table>
+        <div class="finance-note">
+            این بخش پیش‌نمایش ساعات کاری است؛ رزرو همان روز مجاز نیست و زمان رزرو باید حداقل ۲۴ ساعت جلوتر باشد. رزرو و پرداخت دانش‌آموز در مرحله بعد فعال می‌شود.
+        </div>
+    `;
+}
+
 function financeStatusLabel(status) {
     const labels = {pending:"در انتظار بررسی",held:"در انتظار آزادسازی",available:"آماده تسویه",queued:"در صف تسویه",processing:"در حال پردازش",approved:"تأییدشده برای پرداخت",paid:"پرداخت‌شده",failed:"ناموفق",rejected:"ردشده"};
     return labels[String(status || "").toLowerCase()] || (status || "نامشخص");
