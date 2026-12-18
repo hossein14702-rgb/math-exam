@@ -22,7 +22,13 @@ export default {
         const body = await request.json().catch(() => ({}));
         const phone = normalizePhone(body.phone || "");
         const purpose = String(body.purpose || "");
-        if (!/^09\d{9}$/.test(phone) || !["register","reset_password"].includes(purpose)) return json({ok:false,error:"شماره موبایل یا نوع درخواست نامعتبر است."},400,cors);
+        if (!/^09\d{9}$/.test(phone) || !["register","reset_password","update_phone"].includes(purpose)) return json({ok:false,error:"شماره موبایل یا نوع درخواست نامعتبر است."},400,cors);
+        if (purpose === "update_phone") {
+          const adminSession = await getValidTeacherSession(request,env);
+          if (!adminSession?.is_legacy_admin) return json({ok:false,error:"تغییر شماره فقط برای مدیر واردشده مجاز است."},403,cors);
+          const exists = await env.DB.prepare(`SELECT id FROM platform_teachers WHERE phone=? LIMIT 1`).bind(phone).first();
+          if (exists) return json({ok:false,error:"این شماره قبلاً برای یک معلم ثبت شده است."},409,cors);
+        }
         if (!env.SMS_API_TOKEN) return json({ok:false,error:"تنظیمات ارسال پیامک کامل نیست."},503,cors);
         const now = new Date();
         const nowIso = now.toISOString();
@@ -55,7 +61,11 @@ export default {
       if (request.method === "POST" && url.pathname === "/api/teacher/otp/verify") {
         const body = await request.json().catch(() => ({}));
         const phone = normalizePhone(body.phone || ""); const purpose=String(body.purpose||""); const code=String(body.code||"").trim();
-        if (!/^09\d{9}$/.test(phone) || !["register","reset_password"].includes(purpose) || !/^\d{6}$/.test(code)) return json({ok:false,error:"اطلاعات کد تأیید نامعتبر است."},400,cors);
+        if (!/^09\d{9}$/.test(phone) || !["register","reset_password","update_phone"].includes(purpose) || !/^\d{6}$/.test(code)) return json({ok:false,error:"اطلاعات کد تأیید نامعتبر است."},400,cors);
+        if (purpose === "update_phone") {
+          const adminSession = await getValidTeacherSession(request,env);
+          if (!adminSession?.is_legacy_admin) return json({ok:false,error:"تغییر شماره فقط برای مدیر واردشده مجاز است."},403,cors);
+        }
         const row = await env.DB.prepare(`SELECT id,code_hash,expires_at,attempts FROM teacher_phone_otps WHERE phone=? AND purpose=? AND consumed_at IS NULL AND verified_at IS NULL ORDER BY created_at DESC LIMIT 1`).bind(phone,purpose).first();
         if (!row || Date.parse(row.expires_at)<Date.now() || Number(row.attempts)>=5) return json({ok:false,error:"کد تأیید منقضی شده یا معتبر نیست. کد جدید بگیرید."},400,cors);
         const supplied=await hmacHex(env.SMS_API_TOKEN,phone+":"+purpose+":"+code);
@@ -589,7 +599,28 @@ const upload = await fetch(
       // اطلاعات نمایه و تصویر پرسنلی معلم؛ مالک فقط از نشست معتبر تعیین می‌شود.
       if (request.method === "GET" && url.pathname === "/api/teacher/profile") {
         if (!teacherSession) return json({ok:false,error:"نشست معتبر نیست."},401,cors);
-        if (teacherSession.is_legacy_admin) return json({ok:true,profile:{fullName:"مدیر اصلی",status:"active",applicationStatus:"approved",isLegacyAdmin:true}},200,{...cors,"Cache-Control":"no-store"});
+        if (teacherSession.is_legacy_admin) {
+          await env.DB.prepare(`CREATE TABLE IF NOT EXISTS legacy_admin_profile (
+            id INTEGER PRIMARY KEY CHECK(id=1), full_name TEXT NOT NULL DEFAULT 'مدیر اصلی', email TEXT,
+            phone TEXT, education_history TEXT, education_degree TEXT, bank_name TEXT, account_holder TEXT,
+            card_number TEXT, account_number TEXT, sheba TEXT, photo_file_key TEXT, photo_mime_type TEXT,
+            identity_file_key TEXT, identity_filename TEXT, education_file_key TEXT, education_filename TEXT,
+            updated_at TEXT, created_at TEXT
+          )`).run();
+          await env.DB.prepare(`CREATE TABLE IF NOT EXISTS legacy_admin_profile_history (
+            id TEXT PRIMARY KEY, old_value TEXT, new_value TEXT, changed_at TEXT NOT NULL
+          )`).run();
+          const saved = await env.DB.prepare(`SELECT * FROM legacy_admin_profile WHERE id=1`).first();
+          return json({ok:true,profile:{
+            fullName:saved?.full_name || "مدیر اصلی", email:saved?.email || "", phone:saved?.phone || "",
+            educationHistory:saved?.education_history || "", educationDegree:saved?.education_degree || "",
+            bankName:saved?.bank_name || "", accountHolder:saved?.account_holder || "",
+            cardNumber:saved?.card_number || "", accountNumber:saved?.account_number || "", sheba:saved?.sheba || "",
+            hasPhoto:!!saved?.photo_file_key, hasIdentityDocument:!!saved?.identity_file_key,
+            hasEducationDocument:!!saved?.education_file_key,
+            status:"active",applicationStatus:"approved",isLegacyAdmin:true
+          }},200,{...cors,"Cache-Control":"no-store"});
+        }
         if (!teacherSession.teacher_id) return json({ok:false,error:"شناسه معلم معتبر نیست."},403,cors);
         const profile = await env.DB.prepare(`
           SELECT full_name, status, application_status, rejection_reason
@@ -604,9 +635,101 @@ const upload = await fetch(
         }},200,{...cors,"Cache-Control":"no-store"});
       }
  
+      if (request.method === "POST" && url.pathname === "/api/teacher/profile") {
+        if (!teacherSession || !teacherSession.is_legacy_admin) return json({ok:false,error:"ویرایش مستقیم پروفایل فقط برای مدیر اصلی مجاز است."},403,cors);
+        await env.DB.prepare(`CREATE TABLE IF NOT EXISTS legacy_admin_profile (
+          id INTEGER PRIMARY KEY CHECK(id=1), full_name TEXT NOT NULL DEFAULT 'مدیر اصلی', email TEXT,
+          phone TEXT, education_history TEXT, education_degree TEXT, bank_name TEXT, account_holder TEXT,
+          card_number TEXT, account_number TEXT, sheba TEXT, photo_file_key TEXT, photo_mime_type TEXT,
+          identity_file_key TEXT, identity_filename TEXT, education_file_key TEXT, education_filename TEXT,
+          updated_at TEXT, created_at TEXT
+        )`).run();
+        await env.DB.prepare(`CREATE TABLE IF NOT EXISTS legacy_admin_profile_history (
+          id TEXT PRIMARY KEY, old_value TEXT, new_value TEXT, changed_at TEXT NOT NULL
+        )`).run();
+        const form = await request.formData();
+        const fullName = String(form.get("fullName") || "").trim().slice(0,160);
+        const email = String(form.get("email") || "").trim().toLowerCase().slice(0,200);
+        const newPhone = String(form.get("phone") || "").trim();
+        const phoneVerificationToken = String(form.get("phoneVerificationToken") || "");
+        const educationHistory = String(form.get("educationHistory") || "").trim().slice(0,1000);
+        const educationDegree = String(form.get("educationDegree") || "").trim().slice(0,120);
+        const bankName = String(form.get("bankName") || "").trim().slice(0,100);
+        const accountHolder = String(form.get("accountHolder") || "").trim().slice(0,160);
+        const cardNumber = String(form.get("cardNumber") || "").replace(/\D/g,"");
+        const accountNumber = String(form.get("accountNumber") || "").replace(/\s/g,"").slice(0,40);
+        const sheba = String(form.get("sheba") || "").replace(/[\s-]/g,"").toUpperCase().replace(/^IR/,"");
+        if (fullName.length < 3) return json({ok:false,error:"نام و نام خانوادگی باید حداقل ۳ حرف باشد."},400,cors);
+        const hasAnyBank = [bankName,accountHolder,cardNumber,accountNumber,sheba].some(Boolean);
+        if (hasAnyBank && (!bankName || !accountHolder || !/^\d{16}$/.test(cardNumber) || !/^\d{1,40}$/.test(accountNumber) || !/^\d{24}$/.test(sheba))) {
+          return json({ok:false,error:"برای ذخیره اطلاعات بانکی، نام بانک، صاحب حساب، کارت ۱۶ رقمی، شماره حساب و شبای ۲۴ رقمی را کامل وارد کنید."},400,cors);
+        }
+        const old = await env.DB.prepare(`SELECT * FROM legacy_admin_profile WHERE id=1`).first();
+        let verifiedPhoneOtp = null;
+        if (newPhone && newPhone !== String(old?.phone || "")) {
+          if (!/^09\d{9}$/.test(newPhone) || !phoneVerificationToken) return json({ok:false,error:"برای تغییر شماره موبایل، ابتدا کد پیامکی را دریافت و تأیید کنید."},400,cors);
+          const proofHash = await hashToken(phoneVerificationToken);
+          verifiedPhoneOtp = await env.DB.prepare(`SELECT id FROM teacher_phone_otps WHERE phone=? AND purpose='update_phone' AND verification_token_hash=? AND verified_at IS NOT NULL AND consumed_at IS NULL AND expires_at>? ORDER BY created_at DESC LIMIT 1`).bind(newPhone,proofHash,new Date().toISOString()).first();
+          if (!verifiedPhoneOtp) return json({ok:false,error:"تأیید پیامکی شماره معتبر یا منقضی شده است."},400,cors);
+        }
+        const next = {
+          full_name:fullName,email,phone:newPhone || old?.phone || null,education_history:educationHistory,education_degree:educationDegree,
+          bank_name:bankName || null,account_holder:accountHolder || null,card_number:cardNumber || null,
+          account_number:accountNumber || null,sheba:sheba || null,
+          photo_file_key:old?.photo_file_key || null,photo_mime_type:old?.photo_mime_type || null,
+          identity_file_key:old?.identity_file_key || null,identity_filename:old?.identity_filename || null,
+          education_file_key:old?.education_file_key || null,education_filename:old?.education_filename || null
+        };
+        const uploads = [
+          ["photo","profile_photo",8*1024*1024,["image/jpeg","image/png"]],
+          ["identityDocument","identity",8*1024*1024,["application/pdf","image/jpeg","image/png"]],
+          ["educationDocument","education_certificate",8*1024*1024,["application/pdf","image/jpeg","image/png"]]
+        ];
+        for (const [field,type,maxSize,allowed] of uploads) {
+          const file = form.get(field);
+          if (!(file instanceof File) || !file.size) continue;
+          if (file.size > maxSize || !allowed.includes(file.type)) return json({ok:false,error:"نوع یا حجم فایل «"+field+"» مجاز نیست."},400,cors);
+          if (!env.TEACHER_DOCS_BASE_URL || !env.TEACHER_DOCS_SECRET) return json({ok:false,error:"سرویس امن مدارک تنظیم نشده است."},503,cors);
+          const uploadedResponse = await fetch(String(env.TEACHER_DOCS_BASE_URL).replace(/\/+$/,'')+"/upload",{
+            method:"POST",headers:{Authorization:"Bearer "+String(env.TEACHER_DOCS_SECRET),"X-Content-Type":file.type,"X-Teacher-Id":"legacy_owner","X-Document-Type":type},body:file
+          });
+          const uploaded = await uploadedResponse.json().catch(()=>({}));
+          if (!uploadedResponse.ok || !uploaded.fileKey) return json({ok:false,error:uploaded.error || "بارگذاری فایل ناموفق بود."},502,cors);
+          if (field === "photo") { next.photo_file_key=uploaded.fileKey; next.photo_mime_type=file.type; }
+          if (field === "identityDocument") { next.identity_file_key=uploaded.fileKey; next.identity_filename=String(file.name).slice(0,255); }
+          if (field === "educationDocument") { next.education_file_key=uploaded.fileKey; next.education_filename=String(file.name).slice(0,255); }
+        }
+        const now = new Date().toISOString();
+        const newSnapshot = {...next,updated_at:now};
+        await env.DB.batch([
+          env.DB.prepare(`INSERT INTO legacy_admin_profile (id,full_name,email,phone,education_history,education_degree,bank_name,account_holder,card_number,account_number,sheba,photo_file_key,photo_mime_type,identity_file_key,identity_filename,education_file_key,education_filename,updated_at,created_at)
+            VALUES (1,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+            ON CONFLICT(id) DO UPDATE SET full_name=excluded.full_name,email=excluded.email,education_history=excluded.education_history,education_degree=excluded.education_degree,bank_name=excluded.bank_name,account_holder=excluded.account_holder,card_number=excluded.card_number,account_number=excluded.account_number,sheba=excluded.sheba,photo_file_key=excluded.photo_file_key,photo_mime_type=excluded.photo_mime_type,identity_file_key=excluded.identity_file_key,identity_filename=excluded.identity_filename,education_file_key=excluded.education_file_key,education_filename=excluded.education_filename,updated_at=excluded.updated_at`)
+            .bind(next.full_name,next.email,next.phone,next.education_history,next.education_degree,next.bank_name,next.account_holder,next.card_number,next.account_number,next.sheba,next.photo_file_key,next.photo_mime_type,next.identity_file_key,next.identity_filename,next.education_file_key,next.education_filename,now,old?.created_at || now),
+          env.DB.prepare(`INSERT INTO legacy_admin_profile_history (id,old_value,new_value,changed_at) VALUES (?,?,?,?)`).bind(crypto.randomUUID(),old?JSON.stringify(old):null,JSON.stringify(newSnapshot),now),
+          ...(verifiedPhoneOtp ? [env.DB.prepare(`UPDATE teacher_phone_otps SET consumed_at=? WHERE id=?`).bind(now,verifiedPhoneOtp.id)] : [])
+        ]);
+        return json({ok:true,message:"پروفایل مدیر با موفقیت ذخیره و بلافاصله فعال شد."},200,{...cors,"Cache-Control":"no-store"});
+      }
+ 
       if (request.method === "GET" && url.pathname === "/api/teacher/profile-photo") {
-        if (!teacherSession || teacherSession.is_legacy_admin || !teacherSession.teacher_id) {
-          return json({ok:false,error:"این تصویر فقط برای حساب مستقل معلم در دسترس است."},403,cors);
+        if (!teacherSession || !teacherSession.teacher_id) return json({ok:false,error:"نشست معتبر نیست."},401,cors);
+        if (teacherSession.is_legacy_admin) {
+          await env.DB.prepare(`CREATE TABLE IF NOT EXISTS legacy_admin_profile (
+            id INTEGER PRIMARY KEY CHECK(id=1), full_name TEXT NOT NULL DEFAULT 'مدیر اصلی', email TEXT,
+            phone TEXT, education_history TEXT, education_degree TEXT, bank_name TEXT, account_holder TEXT,
+            card_number TEXT, account_number TEXT, sheba TEXT, photo_file_key TEXT, photo_mime_type TEXT,
+            identity_file_key TEXT, identity_filename TEXT, education_file_key TEXT, education_filename TEXT,
+            updated_at TEXT, created_at TEXT
+          )`).run();
+          const saved = await env.DB.prepare(`SELECT photo_file_key,photo_mime_type FROM legacy_admin_profile WHERE id=1`).first();
+          if (!saved?.photo_file_key) return json({ok:false,error:"تصویر پرسنلی ثبت نشده است."},404,cors);
+          if (!env.TEACHER_DOCS_BASE_URL || !env.TEACHER_DOCS_SECRET) return json({ok:false,error:"سرویس مدارک تنظیم نشده است."},503,cors);
+          const photoResponse = await fetch(String(env.TEACHER_DOCS_BASE_URL).replace(/\/+$/,'')+"/file/"+encodeURIComponent(saved.photo_file_key),{headers:{Authorization:"Bearer "+String(env.TEACHER_DOCS_SECRET)}});
+          if (!photoResponse.ok) return json({ok:false,error:"دریافت تصویر پرسنلی ناموفق بود."},502,cors);
+          const headers = new Headers(cors); headers.set("Content-Type",saved.photo_mime_type || photoResponse.headers.get("Content-Type") || "image/jpeg");
+          headers.set("Cache-Control","private, no-store"); headers.set("X-Content-Type-Options","nosniff");
+          return new Response(await photoResponse.arrayBuffer(),{status:200,headers});
         }
         if (!env.TEACHER_DOCS_BASE_URL || !env.TEACHER_DOCS_SECRET) {
           return json({ok:false,error:"سرویس مدارک تنظیم نشده است."},503,cors);
