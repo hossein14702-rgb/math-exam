@@ -402,6 +402,192 @@ const upload = await fetch(
       }
  
       // =========================================================
+      // STUDENT OTP: ارسال و تأیید شماره موبایل دانش‌آموز
+      // =========================================================
+
+      if (request.method === "POST" && url.pathname === "/api/student/otp/send") {
+        const body = await request.json().catch(() => ({}));
+        const phone = normalizePhone(body.phone || "");
+        const purpose = String(body.purpose || "");
+
+        if (!/^09\d{9}$/.test(phone) ||
+            !["register", "reset_password"].includes(purpose)) {
+          return json({ok:false,error:"شماره موبایل یا نوع درخواست نامعتبر است."},400,cors);
+        }
+
+        if (!env.SMS_API_TOKEN) {
+          return json({ok:false,error:"تنظیمات ارسال پیامک کامل نیست."},503,cors);
+        }
+
+        const student = await env.DB.prepare(
+          `SELECT id FROM platform_students WHERE phone=? LIMIT 1`
+        ).bind(phone).first();
+
+        if (purpose === "register" && student) {
+          return json({ok:false,error:"این شماره قبلاً ثبت‌نام کرده است."},409,cors);
+        }
+
+        // برای جلوگیری از افشای وجود حساب، پاسخ بازیابی رمز یکسان است.
+        if (purpose === "reset_password" && !student) {
+          return json({ok:true,message:"اگر شماره در سامانه ثبت شده باشد، کد ارسال می‌شود."},200,cors);
+        }
+
+        const now = new Date();
+        const nowIso = now.toISOString();
+        const hourAgo = new Date(now.getTime()-3600000).toISOString();
+
+        const recent = await env.DB.prepare(`
+          SELECT sent_at FROM student_phone_otps
+          WHERE phone=? AND purpose=?
+          ORDER BY created_at DESC LIMIT 1
+        `).bind(phone,purpose).first();
+
+        if (recent && now.getTime()-Date.parse(recent.sent_at)<60000) {
+          return json({ok:false,error:"برای ارسال مجدد کد، یک دقیقه صبر کنید."},429,cors);
+        }
+
+        const phoneCount = await env.DB.prepare(`
+          SELECT COUNT(*) AS n FROM student_phone_otps
+          WHERE phone=? AND created_at>?
+        `).bind(phone,hourAgo).first();
+
+        const ip = request.headers.get("CF-Connecting-IP") || "unknown";
+        const ipHash = await hashToken(ip);
+
+        const ipCount = await env.DB.prepare(`
+          SELECT COUNT(*) AS n FROM student_phone_otps
+          WHERE ip_hash=? AND created_at>?
+        `).bind(ipHash,hourAgo).first();
+
+        if (Number(phoneCount?.n || 0)>=5 || Number(ipCount?.n || 0)>=20) {
+          return json({ok:false,error:"تعداد درخواست پیامک بیش از حد مجاز است. بعداً تلاش کنید."},429,cors);
+        }
+
+        const code = String(
+          crypto.getRandomValues(new Uint32Array(1))[0] % 900000 + 100000
+        );
+
+        const codeHash = await hmacHex(
+          env.SMS_API_TOKEN,
+          phone+":"+purpose+":"+code
+        );
+
+        const otpId = crypto.randomUUID();
+
+        await env.DB.prepare(`
+          INSERT INTO student_phone_otps
+          (id,phone,purpose,code_hash,expires_at,attempts,ip_hash,sent_at,created_at)
+          VALUES (?,?,?,?,?,0,?,?,?)
+        `).bind(
+          otpId,
+          phone,
+          purpose,
+          codeHash,
+          new Date(now.getTime()+5*60000).toISOString(),
+          ipHash,
+          nowIso,
+          nowIso
+        ).run();
+
+        try {
+          const smsResponse = await fetch(
+            "https://edge.ippanel.com/v1/api/send",
+            {
+              method:"POST",
+              headers:{
+                "Authorization":String(env.SMS_API_TOKEN),
+                "Content-Type":"application/json"
+              },
+              body:JSON.stringify({
+                sending_type:"pattern",
+                from_number:String(env.SMS_FROM_NUMBER || "+983000505"),
+                code:"9tnxh2kiiocpou7",
+                recipients:["+98"+phone.slice(1)],
+                params:{otp:Number(code)}
+              })
+            }
+          );
+
+          if (!smsResponse.ok) {
+            await env.DB.prepare(`
+              UPDATE student_phone_otps SET consumed_at=? WHERE id=?
+            `).bind(new Date().toISOString(),otpId).run();
+
+            return json({ok:false,error:"ارسال پیامک ناموفق بود. بعداً دوباره تلاش کنید."},502,cors);
+          }
+        } catch (_) {
+          await env.DB.prepare(`
+            UPDATE student_phone_otps SET consumed_at=? WHERE id=?
+          `).bind(new Date().toISOString(),otpId).run();
+
+          return json({ok:false,error:"ارتباط با سرویس پیامک برقرار نشد."},502,cors);
+        }
+
+        return json({ok:true,message:"کد تأیید ارسال شد."},200,cors);
+      }
+
+      if (request.method === "POST" && url.pathname === "/api/student/otp/verify") {
+        const body = await request.json().catch(() => ({}));
+        const phone = normalizePhone(body.phone || "");
+        const purpose = String(body.purpose || "");
+        const code = String(body.code || "").trim();
+
+        if (!/^09\d{9}$/.test(phone) ||
+            !["register","reset_password"].includes(purpose) ||
+            !/^\d{6}$/.test(code)) {
+          return json({ok:false,error:"اطلاعات کد تأیید نامعتبر است."},400,cors);
+        }
+
+        const row = await env.DB.prepare(`
+          SELECT id,code_hash,expires_at,attempts
+          FROM student_phone_otps
+          WHERE phone=? AND purpose=?
+            AND consumed_at IS NULL
+            AND verified_at IS NULL
+          ORDER BY created_at DESC
+          LIMIT 1
+        `).bind(phone,purpose).first();
+
+        if (!row || Date.parse(row.expires_at)<=Date.now() ||
+            Number(row.attempts)>=5) {
+          return json({ok:false,error:"کد تأیید منقضی شده یا معتبر نیست. کد جدید بگیرید."},400,cors);
+        }
+
+        const supplied = await hmacHex(
+          env.SMS_API_TOKEN,
+          phone+":"+purpose+":"+code
+        );
+
+        if (supplied !== row.code_hash) {
+          await env.DB.prepare(`
+            UPDATE student_phone_otps
+            SET attempts=attempts+1
+            WHERE id=? AND attempts<5 AND verified_at IS NULL
+          `).bind(row.id).run();
+
+          return json({ok:false,error:"کد واردشده صحیح نیست."},400,cors);
+        }
+
+        const verificationToken =
+          crypto.randomUUID()+"-"+crypto.randomUUID()+"-"+crypto.randomUUID();
+
+        const tokenHash = await hashToken(verificationToken);
+        const verifiedAt = new Date().toISOString();
+
+        await env.DB.prepare(`
+          UPDATE student_phone_otps
+          SET verified_at=?,verification_token_hash=?
+          WHERE id=? AND consumed_at IS NULL AND verified_at IS NULL
+        `).bind(verifiedAt,tokenHash,row.id).run();
+
+        return json({
+          ok:true,
+          verificationToken,
+          message:"شماره موبایل با موفقیت تأیید شد."
+        },200,cors);
+      }
+
+      // =========================================================
       // POST /api/teacher/login
       // ورود مدیر قدیمی + ورود مستقل معلم‌های تأییدشده
       // =========================================================
