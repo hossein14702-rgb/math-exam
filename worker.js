@@ -749,6 +749,130 @@ const upload = await fetch(
       }
 
       // =========================================================
+      // STUDENT LOGIN / ME / LOGOUT
+      // =========================================================
+
+      if (request.method === "POST" && url.pathname === "/api/student/login") {
+        const body = await request.json().catch(() => ({}));
+        const username = String(body.username || "").trim();
+        const password = String(body.password || "");
+
+        if (!username || !password) {
+          return json({ok:false,error:"نام کاربری و رمز عبور را وارد کنید."},400,cors);
+        }
+
+        const student = await env.DB.prepare(`
+          SELECT id,full_name,phone,username,password_hash,
+                 school_name,academic_track,grade,status
+          FROM platform_students
+          WHERE username=? COLLATE NOCASE OR phone=?
+          LIMIT 1
+        `).bind(username,normalizePhone(username)).first();
+
+        if (!student || student.status !== "active" ||
+            !(await verifyPlatformPassword(password,student.password_hash))) {
+          return json({ok:false,error:"نام کاربری یا رمز عبور اشتباه است."},401,cors);
+        }
+
+        const now = new Date();
+        const nowIso = now.toISOString();
+        const token = crypto.randomUUID()+"-"+crypto.randomUUID()+"-"+crypto.randomUUID();
+        const tokenHash = await hashToken(token);
+        const sessionId = crypto.randomUUID();
+        const expiresAt = new Date(now.getTime()+7*24*60*60*1000).toISOString();
+
+        await env.DB.batch([
+          env.DB.prepare(`
+            INSERT INTO platform_student_sessions
+            (id,student_id,token_hash,expires_at,created_at,last_seen_at)
+            VALUES (?,?,?,?,?,?)
+          `).bind(sessionId,student.id,tokenHash,expiresAt,nowIso,nowIso),
+
+          env.DB.prepare(`
+            UPDATE platform_students SET last_login_at=?,updated_at=?
+            WHERE id=?
+          `).bind(nowIso,nowIso,student.id)
+        ]);
+
+        return new Response(JSON.stringify({
+          ok:true,
+          message:"با موفقیت وارد شدید.",
+          student:{
+            id:student.id,
+            fullName:student.full_name,
+            phone:student.phone,
+            username:student.username,
+            schoolName:student.school_name,
+            academicTrack:student.academic_track,
+            grade:student.grade
+          }
+        }),{
+          status:200,
+          headers:{
+            "Content-Type":"application/json; charset=UTF-8",
+            ...cors,
+            "Set-Cookie":buildStudentSessionCookie(token,7*24*60*60),
+            "Cache-Control":"no-store"
+          }
+        });
+      }
+
+      if (request.method === "GET" && url.pathname === "/api/student/me") {
+        const student = await getValidStudentSession(request,env);
+
+        if (!student) {
+          return json({ok:false,error:"برای مشاهده حساب ابتدا وارد شوید."},401,cors);
+        }
+
+        return new Response(JSON.stringify({
+          ok:true,
+          student:{
+            id:student.student_id,
+            fullName:student.full_name,
+            phone:student.phone,
+            username:student.username,
+            schoolName:student.school_name,
+            academicTrack:student.academic_track,
+            grade:student.grade
+          }
+        }),{
+          status:200,
+          headers:{
+            "Content-Type":"application/json; charset=UTF-8",
+            ...cors,
+            "Cache-Control":"no-store"
+          }
+        });
+      }
+
+      if (request.method === "POST" && url.pathname === "/api/student/logout") {
+        const token = getCookie(request,"student_session");
+
+        if (token) {
+          const tokenHash = await hashToken(token);
+
+          await env.DB.prepare(`
+            UPDATE platform_student_sessions
+            SET revoked_at=?
+            WHERE token_hash=? AND revoked_at IS NULL
+          `).bind(new Date().toISOString(),tokenHash).run();
+        }
+
+        return new Response(JSON.stringify({
+          ok:true,
+          message:"از حساب دانش‌آموز خارج شدید."
+        }),{
+          status:200,
+          headers:{
+            "Content-Type":"application/json; charset=UTF-8",
+            ...cors,
+            "Set-Cookie":clearStudentSessionCookie(),
+            "Cache-Control":"no-store"
+          }
+        });
+      }
+
+      // =========================================================
       // POST /api/teacher/login
       // ورود مدیر قدیمی + ورود مستقل معلم‌های تأییدشده
       // =========================================================
