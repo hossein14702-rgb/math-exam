@@ -1569,7 +1569,37 @@ body.page-loading{
 @media(max-width:480px){.student-tabs{gap:6px;padding:5px}.student-tab{font-size:13px;min-height:45px}.ai-teacher-card{padding:14px}.ai-chat-send{min-width:70px}}
 </style>
  
- </head>
+ <style>
+ 
+/* ===== صفحه اصلی منودار و بنرهای تبلیغاتی ===== */
+#mainMenu{margin:18px 0 24px}
+#mainMenu[hidden],#mainMenu.hidden{display:none!important}
+.promo-slider{position:relative;min-height:205px;margin-bottom:22px;overflow:hidden;border-radius:22px;box-shadow:0 10px 28px rgba(30,64,175,.12);background:#eff6ff;touch-action:pan-y}
+.promo-slide{display:none;min-height:205px;box-sizing:border-box;padding:25px 28px;align-items:center;justify-content:space-between;gap:18px;color:#fff;animation:promoEnter .55s ease}
+.promo-slide.active{display:flex}
+.promo-slide.exam{background:linear-gradient(120deg,#1d4ed8,#3b82f6)}
+.promo-slide.online{background:linear-gradient(120deg,#047857,#10b981)}
+.promo-slide.inperson{background:linear-gradient(120deg,#7c3aed,#a78bfa)}
+.promo-slide.discount{background:linear-gradient(120deg,#b45309,#f59e0b)}
+.promo-content{position:relative;z-index:2;flex:1}.promo-content h2{margin:0 0 9px;font-size:23px;font-weight:900;line-height:1.7;color:inherit}.promo-content p{margin:0;font-size:13px;line-height:2;opacity:.95}
+.promo-content button{margin-top:15px;padding:10px 19px;border:0;border-radius:11px;background:#fff;color:#1e40af;font-family:inherit;font-size:13px;font-weight:800;cursor:pointer}
+.promo-icon{flex:0 0 115px;text-align:center;font-size:76px;filter:drop-shadow(0 8px 10px rgba(0,0,0,.15))}
+.promo-controls{position:absolute;z-index:3;bottom:12px;left:16px;display:flex;align-items:center;gap:7px}
+.promo-dot{width:8px;height:8px;padding:0;border:0;border-radius:20px;background:rgba(255,255,255,.55);cursor:pointer;transition:.25s}.promo-dot.active{width:23px;background:#fff}
+@keyframes promoEnter{from{opacity:0;transform:translateX(15px)}to{opacity:1;transform:translateX(0)}}
+.main-menu-heading{margin:0 0 13px;color:#1e3a8a;font-size:19px;font-weight:900}
+.main-menu-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:13px}
+.main-menu-card{display:flex;align-items:center;gap:12px;min-height:95px;padding:16px;border:1px solid #e2e8f0;border-radius:17px;background:#fff;box-shadow:0 5px 16px rgba(15,23,42,.05);color:#1e293b;font-family:inherit;text-align:right;cursor:pointer;transition:transform .2s,box-shadow .2s}
+.main-menu-card:hover{transform:translateY(-3px);box-shadow:0 9px 22px rgba(37,99,235,.10)}
+.main-menu-icon{display:flex;flex:0 0 49px;width:49px;height:49px;align-items:center;justify-content:center;border-radius:14px;background:#eff6ff;font-size:27px}
+.main-menu-card strong{display:block;font-size:14px;line-height:1.8}.main-menu-card small{display:block;margin-top:4px;color:#64748b;font-size:11px;line-height:1.7}
+.main-menu-card.coming-soon{opacity:.82;cursor:default}
+.back-to-main{margin:0 0 14px;padding:9px 14px;border:1px solid #bfdbfe;border-radius:11px;background:#fff;color:#1d4ed8;font-family:inherit;font-weight:700;cursor:pointer}
+@media(max-width:600px){.promo-slider,.promo-slide{min-height:190px}.promo-slide{padding:19px 16px 35px;gap:5px}.promo-content h2{font-size:18px}.promo-content p{font-size:11px}.promo-content button{padding:9px 13px;font-size:11px}.promo-icon{flex-basis:78px;font-size:52px}.main-menu-grid{gap:9px}.main-menu-card{min-height:90px;padding:11px 9px;gap:8px}.main-menu-icon{flex-basis:39px;width:39px;height:39px;font-size:22px}.main-menu-card strong{font-size:12px}.main-menu-card small{font-size:10px}}
+@media(prefers-reduced-motion:reduce){.promo-slide{animation:none}.main-menu-card{transition:none}}
+ 
+</style>
+</head>
  <body class="page-loading">
   <div class="bg-orb bg-orb-1" aria-hidden="true"></div>
   <div class="bg-orb bg-orb-2" aria-hidden="true"></div>
@@ -1587,11 +1617,39 @@ body.page-loading{
     </div>
     <div class="steps hidden" id="steps"></div>
    </div>
-   <nav class="student-tabs" role="tablist" aria-label="بخش‌های دانش‌آموز">
+   <section id="mainMenu" aria-label="منوی اصلی سایت">
+    <div class="promo-slider" id="promoSlider" aria-label="بنرهای تبلیغاتی" aria-live="polite">
+     <article class="promo-slide exam active">
+      <div class="promo-content"><h2>آزمون آنلاین؛ خودت را بسنج!</h2><p>با شرکت در آزمون‌های آنلاین، میزان آمادگی خودت را ارزیابی کن.</p><button type="button" onclick="openExamMenu()">مشاهده آزمون‌ها ←</button></div><div class="promo-icon" aria-hidden="true">📝</div>
+     </article>
+     <article class="promo-slide online">
+      <div class="promo-content"><h2>رفع اشکال با کلاس آنلاین</h2><p>برای یادگیری بهتر، کلاس خصوصی آنلاین با معلم موردنظرت را رزرو کن.</p><button type="button" onclick="showBookingNotice()">اطلاعات بیشتر</button></div><div class="promo-icon" aria-hidden="true">💻</div>
+     </article>
+     <article class="promo-slide inperson">
+      <div class="promo-content"><h2>کلاس خصوصی حضوری</h2><p>اشکالات درسی‌ات را در کلاس خصوصی حضوری برطرف کن.</p><button type="button" onclick="showBookingNotice()">اطلاعات بیشتر</button></div><div class="promo-icon" aria-hidden="true">🏫</div>
+     </article>
+     <article class="promo-slide discount">
+      <div class="promo-content"><h2>فرصت شرکت در آزمون‌های تخفیف‌دار</h2><p>فهرست آزمون‌ها را ببین و تخفیف‌های فعال را از دست نده.</p><button type="button" onclick="openExamMenu()">دیدن آزمون‌ها ←</button></div><div class="promo-icon" aria-hidden="true">🎁</div>
+     </article>
+     <div class="promo-controls" id="promoDots" aria-label="انتخاب بنر">
+      <button class="promo-dot active" type="button" aria-label="بنر ۱" onclick="showPromoSlide(0)"></button><button class="promo-dot" type="button" aria-label="بنر ۲" onclick="showPromoSlide(1)"></button><button class="promo-dot" type="button" aria-label="بنر ۳" onclick="showPromoSlide(2)"></button><button class="promo-dot" type="button" aria-label="بنر ۴" onclick="showPromoSlide(3)"></button>
+     </div>
+    </div>
+    <h2 class="main-menu-heading">از کجا شروع کنیم؟</h2>
+    <div class="main-menu-grid">
+     <button type="button" class="main-menu-card" onclick="openExamMenu()"><span class="main-menu-icon">📝</span><span><strong>آزمون‌های آنلاین</strong><small>مشاهده و شرکت در آزمون‌ها</small></span></button>
+     <button type="button" class="main-menu-card coming-soon" onclick="showStudentPanelNotice()"><span class="main-menu-icon">🎒</span><span><strong>پنل دانش‌آموز</strong><small>ورود و مشاهده سوابق؛ به‌زودی</small></span></button>
+     <a class="main-menu-card" href="/teacher.html" style="text-decoration:none"><span class="main-menu-icon">👨‍🏫</span><span><strong>ورود به پنل معلم</strong><small>مدیریت کلاس‌ها و فعالیت‌ها</small></span></a>
+     <button type="button" class="main-menu-card coming-soon" onclick="showBookingNotice()"><span class="main-menu-icon">💻</span><span><strong>رزرو کلاس خصوصی آنلاین</strong><small>رفع اشکال با معلم؛ به‌زودی</small></span></button>
+     <button type="button" class="main-menu-card coming-soon" onclick="showBookingNotice()"><span class="main-menu-icon">🏫</span><span><strong>رزرو کلاس خصوصی حضوری</strong><small>کلاس حضوری رفع اشکال؛ به‌زودی</small></span></button>
+    </div>
+   </section>
+   <nav id="student-tabs" class="student-tabs hidden" role="tablist" aria-label="بخش‌های دانش‌آموز">
     <button type="button" class="student-tab active" id="examTabButton" role="tab" aria-selected="true" aria-controls="examTabPanel">📝 آزمون</button>
     <button type="button" class="student-tab" id="aiTeacherTabButton" role="tab" aria-selected="false" aria-controls="aiTeacherTabPanel" disabled title="معلم هوشمند فعلاً غیرفعال است">🤖 معلم هوشمند (به‌زودی)</button>
    </nav>
    <div id="examTabPanel" class="student-tab-panel">
+    <button type="button" id="backToMainButton" class="back-to-main hidden" onclick="returnToMainMenu()">→ بازگشت به صفحه اصلی</button>
    <section id="studentHero" class="student-hero hidden">
     <div class="hero-content">
         <div class="hero-badge">
@@ -5415,6 +5473,49 @@ function startCatalogCountdowns() {
    شروع صفحه
 ========================= */
  
+let promoCurrentIndex = 0;
+let promoTimer = null;
+function showPromoSlide(index){
+    const slides = Array.from(document.querySelectorAll(".promo-slide"));
+    const dots = Array.from(document.querySelectorAll(".promo-dot"));
+    if (!slides.length) return;
+    promoCurrentIndex = (index + slides.length) % slides.length;
+    slides.forEach((slide, i) => slide.classList.toggle("active", i === promoCurrentIndex));
+    dots.forEach((dot, i) => dot.classList.toggle("active", i === promoCurrentIndex));
+}
+function startPromoRotation(){
+    if (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    if (promoTimer) clearInterval(promoTimer);
+    promoTimer = setInterval(() => showPromoSlide(promoCurrentIndex + 1), 5000);
+}
+function openExamMenu(){
+    hide("mainMenu");
+    show("student-tabs");
+    show("backToMainButton");
+    show("studentHero");
+    show("examCatalogCard");
+    activateStudentTab("exam");
+    if (!window.examCatalogRequested) {
+        window.examCatalogRequested = true;
+        loadExamCatalog().catch(error => console.error("EXAM CATALOG ERROR:", error));
+    }
+    window.scrollTo({top: 0, behavior: "smooth"});
+}
+function returnToMainMenu(){
+    show("mainMenu");
+    hide("student-tabs");
+    hide("backToMainButton");
+    hide("studentHero");
+    hide("examCatalogCard");
+    window.scrollTo({top: 0, behavior: "smooth"});
+}
+function showBookingNotice(){
+    alert("بخش رزرو کلاس‌های خصوصی آنلاین و حضوری در حال آماده‌سازی است و به‌زودی فعال می‌شود.");
+}
+function showStudentPanelNotice(){
+    alert("پنل دانش‌آموز در حال آماده‌سازی است و پس از تکمیل امکان ورود و مشاهده سوابق فراهم می‌شود.");
+}
+ 
 async function initializePage(){
     hide("studentHero");
     hide("startCard");
@@ -5460,12 +5561,18 @@ async function initializePage(){
         hide("rulesCard");
         hide("examCard");
         hide("resultCard");
-        show("studentHero");
-        show("examCatalogCard");
-        await loadExamCatalog();
+        hide("studentHero");
+        hide("examCatalogCard");
+        hide("student-tabs");
+        hide("backToMainButton");
+        show("mainMenu");
+        startPromoRotation();
         document.body.classList.remove("page-loading");
         return;
     }
+    hide("mainMenu");
+    show("student-tabs");
+    hide("backToMainButton");
     hide("studentHero");
     hide("examCatalogCard");
     if (!hasPaymentQuery && !hasSavedFlow) {
