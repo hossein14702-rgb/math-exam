@@ -7071,7 +7071,34 @@ function buildSessionCookie(token, maxAgeSeconds) {
 function clearSessionCookie() {
   return `teacher_session=; HttpOnly; Secure; SameSite=None; Path=/; Max-Age=0`;
 }
- 
+ function buildStudentSessionCookie(token, maxAgeSeconds) {
+  return `student_session=${encodeURIComponent(token)}; HttpOnly; Secure; SameSite=None; Path=/; Max-Age=${maxAgeSeconds}`;
+}
+
+function clearStudentSessionCookie() {
+  return `student_session=; HttpOnly; Secure; SameSite=None; Path=/; Max-Age=0`;
+}
+
+async function getValidStudentSession(request, env) {
+  const token = getCookie(request, "student_session");
+  if (!token) return null;
+
+  const tokenHash = await hashToken(token);
+  const now = new Date().toISOString();
+
+  return await env.DB.prepare(`
+    SELECT s.id AS session_id, s.student_id,
+           p.full_name, p.phone, p.username,
+           p.school_name, p.academic_track, p.grade
+    FROM platform_student_sessions s
+    JOIN platform_students p ON p.id = s.student_id
+    WHERE s.token_hash = ?
+      AND s.expires_at > ?
+      AND s.revoked_at IS NULL
+      AND p.status = 'active'
+    LIMIT 1
+  `).bind(tokenHash, now).first();
+}
 // قالب ذخیره رمز: pbkdf2$100000$<salt-hex>$<derived-key-hex>
 // برای ثبت‌نام آینده از createPlatformPasswordHash استفاده می‌شود.
 async function createPlatformPasswordHash(password) {
