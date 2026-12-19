@@ -873,6 +873,93 @@ const upload = await fetch(
       }
 
       // =========================================================
+      // STUDENT PASSWORD RESET
+      // =========================================================
+
+      if (request.method === "POST" && url.pathname === "/api/student/password/reset") {
+        const body = await request.json().catch(() => ({}));
+
+        const phone = normalizePhone(body.phone || "");
+        const newPassword = String(body.newPassword || "");
+        const verificationToken = String(body.verificationToken || "");
+
+        if (
+          !/^09\d{9}$/.test(phone) ||
+          newPassword.length < 10 ||
+          !verificationToken
+        ) {
+          return json({
+            ok:false,
+            error:"شماره موبایل، رمز جدید یا کد تأیید نامعتبر است."
+          },400,cors);
+        }
+
+        const now = new Date().toISOString();
+        const tokenHash = await hashToken(verificationToken);
+
+        const proof = await env.DB.prepare(`
+          SELECT id
+          FROM student_phone_otps
+          WHERE phone=?
+            AND purpose='reset_password'
+            AND verification_token_hash=?
+            AND verified_at IS NOT NULL
+            AND consumed_at IS NULL
+            AND expires_at>?
+          ORDER BY created_at DESC
+          LIMIT 1
+        `).bind(phone,tokenHash,now).first();
+
+        if (!proof) {
+          return json({
+            ok:false,
+            error:"تأیید شماره معتبر نیست یا مهلت آن تمام شده است. دوباره کد بگیرید."
+          },400,cors);
+        }
+
+        const student = await env.DB.prepare(`
+          SELECT id
+          FROM platform_students
+          WHERE phone=? AND status='active'
+          LIMIT 1
+        `).bind(phone).first();
+
+        if (!student) {
+          return json({
+            ok:false,
+            error:"حساب فعالی با این شماره پیدا نشد."
+          },404,cors);
+        }
+
+        const passwordHash = await createPlatformPasswordHash(newPassword);
+
+        await env.DB.batch([
+          env.DB.prepare(`
+            UPDATE platform_students
+            SET password_hash=?,updated_at=?
+            WHERE id=?
+          `).bind(passwordHash,now,student.id),
+
+          env.DB.prepare(`
+            UPDATE student_phone_otps
+            SET consumed_at=?
+            WHERE id=? AND consumed_at IS NULL
+          `).bind(now,proof.id),
+
+          env.DB.prepare(`
+            UPDATE platform_student_sessions
+            SET revoked_at=?
+            WHERE student_id=? AND revoked_at IS NULL
+          `).bind(now,student.id)
+        ]);
+
+        return json({
+          ok:true,
+          message:"رمز عبور با موفقیت تغییر کرد. اکنون با رمز جدید وارد شوید."
+        },200,cors);
+      }
+
+      // =========================================================
       // POST /api/teacher/login
       // ورود مدیر قدیمی + ورود مستقل معلم‌های تأییدشده
       // =========================================================
