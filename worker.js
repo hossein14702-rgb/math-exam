@@ -588,6 +588,167 @@ const upload = await fetch(
       }
 
       // =========================================================
+      // STUDENT REGISTER: ایجاد حساب دانش‌آموز
+      // =========================================================
+
+      if (request.method === "POST" && url.pathname === "/api/student/register") {
+        const body = await request.json().catch(() => ({}));
+
+        const fullName = String(body.fullName || "").trim().slice(0,160);
+        const phone = normalizePhone(body.phone || "");
+        const username = String(body.username || "").trim().toLowerCase();
+        const password = String(body.password || "");
+        const schoolName = String(body.schoolName || "").trim().slice(0,200);
+        const academicTrack = String(body.academicTrack || "").trim().slice(0,100);
+        const grade = String(body.grade || "").trim().slice(0,80);
+        const verificationToken = String(body.verificationToken || "");
+
+        if (
+          fullName.length < 3 ||
+          !/^09\d{9}$/.test(phone) ||
+          !/^[a-z0-9._-]{4,60}$/.test(username) ||
+          password.length < 10 ||
+          !schoolName ||
+          !academicTrack ||
+          !grade ||
+          !verificationToken
+        ) {
+          return json({
+            ok:false,
+            error:"همه اطلاعات ثبت‌نام را کامل و صحیح وارد کنید. رمز عبور باید حداقل ۱۰ کاراکتر باشد."
+          },400,cors);
+        }
+
+        const now = new Date();
+        const nowIso = now.toISOString();
+
+        const verificationHash = await hashToken(verificationToken);
+
+        const proof = await env.DB.prepare(`
+          SELECT id
+          FROM student_phone_otps
+          WHERE phone=?
+            AND purpose='register'
+            AND verification_token_hash=?
+            AND verified_at IS NOT NULL
+            AND consumed_at IS NULL
+            AND expires_at>?
+          ORDER BY created_at DESC
+          LIMIT 1
+        `).bind(phone,verificationHash,nowIso).first();
+
+        if (!proof) {
+          return json({
+            ok:false,
+            error:"تأیید شماره موبایل معتبر نیست یا مهلت آن تمام شده است. دوباره کد بگیرید."
+          },400,cors);
+        }
+
+        const duplicate = await env.DB.prepare(`
+          SELECT id FROM platform_students
+          WHERE phone=? OR username=? COLLATE NOCASE
+          LIMIT 1
+        `).bind(phone,username).first();
+
+        if (duplicate) {
+          return json({
+            ok:false,
+            error:"این شماره موبایل یا نام کاربری قبلاً ثبت شده است."
+          },409,cors);
+        }
+
+        const studentId = crypto.randomUUID();
+        const sessionId = crypto.randomUUID();
+
+        const sessionToken =
+          crypto.randomUUID()+"-"+crypto.randomUUID()+"-"+crypto.randomUUID();
+
+        const sessionTokenHash = await hashToken(sessionToken);
+        const passwordHash = await createPlatformPasswordHash(password);
+        const sessionExpiry = new Date(
+          now.getTime()+7*24*60*60*1000
+        ).toISOString();
+
+        try {
+          await env.DB.batch([
+            env.DB.prepare(`
+              INSERT INTO platform_students
+              (
+                id,full_name,phone,username,password_hash,
+                school_name,academic_track,grade,
+                phone_verified_at,status,created_at,updated_at,last_login_at
+              )
+              VALUES (?,?,?,?,?,?,?,?,?,'active',?,?,?)
+            `).bind(
+              studentId,
+              fullName,
+              phone,
+              username,
+              passwordHash,
+              schoolName,
+              academicTrack,
+              grade,
+              nowIso,
+              nowIso,
+              nowIso,
+              nowIso
+            ),
+
+            env.DB.prepare(`
+              UPDATE student_phone_otps
+              SET consumed_at=?
+              WHERE id=?
+                AND consumed_at IS NULL
+                AND verification_token_hash=?
+            `).bind(nowIso,proof.id,verificationHash),
+
+            env.DB.prepare(`
+              INSERT INTO platform_student_sessions
+              (id,student_id,token_hash,expires_at,created_at,last_seen_at)
+              VALUES (?,?,?,?,?,?)
+            `).bind(
+              sessionId,
+              studentId,
+              sessionTokenHash,
+              sessionExpiry,
+              nowIso,
+              nowIso
+            )
+          ]);
+        } catch (error) {
+          return json({
+            ok:false,
+            error:"ثبت‌نام انجام نشد. ممکن است شماره موبایل یا نام کاربری قبلاً ثبت شده باشد."
+          },409,cors);
+        }
+
+        return new Response(JSON.stringify({
+          ok:true,
+          message:"ثبت‌نام با موفقیت انجام شد.",
+          student:{
+            id:studentId,
+            fullName,
+            phone,
+            username,
+            schoolName,
+            academicTrack,
+            grade
+          }
+        }),{
+          status:201,
+          headers:{
+            "Content-Type":"application/json; charset=UTF-8",
+            ...cors,
+            "Set-Cookie":buildStudentSessionCookie(
+              sessionToken,
+              7*24*60*60
+            ),
+            "Cache-Control":"no-store"
+          }
+        });
+      }
+
+      // =========================================================
       // POST /api/teacher/login
       // ورود مدیر قدیمی + ورود مستقل معلم‌های تأییدشده
       // =========================================================
