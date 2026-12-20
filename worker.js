@@ -530,10 +530,25 @@ const upload = await fetch(
               .replaceAll("+98"+phone.slice(1), "[PHONE]")
               .replaceAll(String(code), "[OTP]");
 
-            console.error("IPPanel student OTP rejected", {
-              status: smsResponse.status,
-              message: providerMessage || "No readable provider error"
-            });
+            let safeResponseBody = smsResponseText
+  .slice(0, 500)
+  .replaceAll(phone, "[PHONE]")
+  .replaceAll("+98" + phone.slice(1), "[PHONE]")
+  .replaceAll(String(code), "[OTP]");
+
+if (env.SMS_API_TOKEN) {
+  safeResponseBody = safeResponseBody.replaceAll(
+    String(env.SMS_API_TOKEN),
+    "[API_TOKEN]"
+  );
+}
+
+console.error("IPPanel student OTP rejected", {
+  status: smsResponse.status,
+  contentType: smsResponse.headers.get("content-type") || "unknown",
+  message: providerMessage || "No readable provider error",
+  responseBody: safeResponseBody || "Empty response body"
+});
 
             await env.DB.prepare(`
               UPDATE student_phone_otps SET consumed_at=? WHERE id=?
