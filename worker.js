@@ -502,7 +502,7 @@ const upload = await fetch(
                 sending_type:"pattern",
                 from_number:"+983000505",
                 code:"9tnxh2kiiocpou7",
-                recipients:[phone],
+                recipients:["+98"+phone.slice(1)],
                 params:{otp:Number(code)}
               })
             }
