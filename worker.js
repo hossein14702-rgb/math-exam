@@ -489,84 +489,110 @@ const upload = await fetch(
           nowIso
         ).run();
 
-                try {
+                
+        try {
+          const fromNumber = String(env.SMS_FROM_NUMBER || "").trim();
+          const patternCode = String(env.SMS_PATTERN_CODE || "").trim();
+
+          if (!fromNumber || !patternCode || !env.SMS_API_TOKEN) {
+            console.error("IPPanel configuration missing", {
+              hasFromNumber: Boolean(fromNumber),
+              hasPatternCode: Boolean(patternCode),
+              hasApiToken: Boolean(env.SMS_API_TOKEN)
+            });
+
+            throw new Error("SMS configuration is incomplete");
+          }
+
+          const smsStartedAt = Date.now();
+
           const smsResponse = await fetch(
             "https://edge.ippanel.com/v1/api/send",
             {
-              method:"POST",
-              headers:{
-                "Authorization":String(env.SMS_API_TOKEN),
-                "Content-Type":"application/json"
+              method: "POST",
+              headers: {
+                "Authorization": String(env.SMS_API_TOKEN),
+                "Content-Type": "application/json"
               },
-              body:JSON.stringify({
-                sending_type:"pattern",
-                from_number:"+983000505",
-                code:"9tnxh2kiiocpou7",
-                recipients:["+98"+phone.slice(1)],
-                params:{otp:Number(code)}
+              body: JSON.stringify({
+                sending_type: "pattern",
+                from_number: fromNumber,
+                code: patternCode,
+                recipients: ["+98" + phone.slice(1)],
+                params: { otp: Number(code) }
               })
             }
           );
 
+          const smsDuration = Date.now() - smsStartedAt;
           const smsResponseText = await smsResponse.text();
+
           let smsData = {};
           try {
             smsData = JSON.parse(smsResponseText);
           } catch (_) {}
 
           if (!smsResponse.ok) {
-            let providerMessage = [
+            let safeResponseBody = smsResponseText
+              .slice(0, 500)
+              .replaceAll(phone, "[PHONE]")
+              .replaceAll("+98" + phone.slice(1), "[PHONE]")
+              .replaceAll(String(code), "[OTP]");
+
+            if (env.SMS_API_TOKEN) {
+              safeResponseBody = safeResponseBody.replaceAll(
+                String(env.SMS_API_TOKEN),
+                "[API_TOKEN]"
+              );
+            }
+
+            const providerMessage = [
               smsData?.message,
               smsData?.error,
               smsData?.meta?.message,
+              smsData?.meta?.message_code,
               smsData?.data?.message
             ]
               .filter(x => typeof x === "string")
               .join(" | ")
-              .slice(0,300);
+              .slice(0, 300);
 
-            providerMessage = providerMessage
-              .replaceAll(phone, "[PHONE]")
-              .replaceAll("+98"+phone.slice(1), "[PHONE]")
-              .replaceAll(String(code), "[OTP]");
-
-            let safeResponseBody = smsResponseText
-  .slice(0, 500)
-  .replaceAll(phone, "[PHONE]")
-  .replaceAll("+98" + phone.slice(1), "[PHONE]")
-  .replaceAll(String(code), "[OTP]");
-
-if (env.SMS_API_TOKEN) {
-  safeResponseBody = safeResponseBody.replaceAll(
-    String(env.SMS_API_TOKEN),
-    "[API_TOKEN]"
-  );
-}
-
-console.error("IPPanel student OTP rejected", {
-  status: smsResponse.status,
-  contentType: smsResponse.headers.get("content-type") || "unknown",
-  message: providerMessage || "No readable provider error",
-  responseBody: safeResponseBody || "Empty response body"
-});
+            console.error("IPPanel student OTP rejected", {
+              status: smsResponse.status,
+              durationMs: smsDuration,
+              contentType: smsResponse.headers.get("content-type") || "unknown",
+              server: smsResponse.headers.get("server") || "unknown",
+              cfRay: smsResponse.headers.get("cf-ray") || "unknown",
+              date: smsResponse.headers.get("date") || "unknown",
+              message: providerMessage || "No readable provider error",
+              responseBody: safeResponseBody || "Empty response body"
+            });
 
             await env.DB.prepare(`
               UPDATE student_phone_otps SET consumed_at=? WHERE id=?
-            `).bind(new Date().toISOString(),otpId).run();
+            `).bind(new Date().toISOString(), otpId).run();
 
-            return json({ok:false,error:"ارسال پیامک ناموفق بود. بعداً دوباره تلاش کنید."},502,cors);
+            return json({
+              ok: false,
+              error: "ارسال پیامک ناموفق بود. بعداً دوباره تلاش کنید."
+            }, 502, cors);
           }
+
         } catch (error) {
           console.error("IPPanel student OTP connection error", {
-            message: String(error?.message || "Unknown error").slice(0,200)
+            message: String(error?.message || "Unknown error").slice(0, 200)
           });
 
           await env.DB.prepare(`
             UPDATE student_phone_otps SET consumed_at=? WHERE id=?
-          `).bind(new Date().toISOString(),otpId).run();
+          `).bind(new Date().toISOString(), otpId).run();
 
-          return json({ok:false,error:"ارتباط با سرویس پیامک برقرار نشد."},502,cors);
-                }
+          return json({
+            ok: false,
+            error: "ارتباط با سرویس پیامک برقرار نشد."
+          }, 502, cors);
+        }
+
 
         return json({ok:true,message:"کد تأیید ارسال شد."},200,cors);
       }
