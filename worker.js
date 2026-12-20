@@ -489,7 +489,7 @@ const upload = await fetch(
           nowIso
         ).run();
 
-        try {
+                try {
           const smsResponse = await fetch(
             "https://edge.ippanel.com/v1/api/send",
             {
@@ -508,20 +508,50 @@ const upload = await fetch(
             }
           );
 
+          const smsResponseText = await smsResponse.text();
+          let smsData = {};
+          try {
+            smsData = JSON.parse(smsResponseText);
+          } catch (_) {}
+
           if (!smsResponse.ok) {
+            let providerMessage = [
+              smsData?.message,
+              smsData?.error,
+              smsData?.meta?.message,
+              smsData?.data?.message
+            ]
+              .filter(x => typeof x === "string")
+              .join(" | ")
+              .slice(0,300);
+
+            providerMessage = providerMessage
+              .replaceAll(phone, "[PHONE]")
+              .replaceAll("+98"+phone.slice(1), "[PHONE]")
+              .replaceAll(String(code), "[OTP]");
+
+            console.error("IPPanel student OTP rejected", {
+              status: smsResponse.status,
+              message: providerMessage || "No readable provider error"
+            });
+
             await env.DB.prepare(`
               UPDATE student_phone_otps SET consumed_at=? WHERE id=?
             `).bind(new Date().toISOString(),otpId).run();
 
             return json({ok:false,error:"ارسال پیامک ناموفق بود. بعداً دوباره تلاش کنید."},502,cors);
           }
-        } catch (_) {
+        } catch (error) {
+          console.error("IPPanel student OTP connection error", {
+            message: String(error?.message || "Unknown error").slice(0,200)
+          });
+
           await env.DB.prepare(`
             UPDATE student_phone_otps SET consumed_at=? WHERE id=?
           `).bind(new Date().toISOString(),otpId).run();
 
           return json({ok:false,error:"ارتباط با سرویس پیامک برقرار نشد."},502,cors);
-        }
+                }
 
         return json({ok:true,message:"کد تأیید ارسال شد."},200,cors);
       }
