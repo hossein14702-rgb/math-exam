@@ -273,16 +273,97 @@
       }catch(e){showMessage(e.message);}
     }
     function renderDashboard(student){
-      byId("authCard").classList.add("hidden");
-      byId("dashboardCard").classList.remove("hidden");
-      byId("dashName").textContent=student.fullName||"دانش‌آموز";
-      byId("dashUsername").textContent=student.username||"—";
-      byId("dashPhone").textContent=student.phone||"—";
-      byId("dashSchool").textContent=student.schoolName||"—";
-      byId("dashTrack").textContent=student.academicTrack||"—";
-      byId("dashGrade").textContent=student.grade||"—";
-      showMessage("");
+  byId("authCard").classList.add("hidden");
+  byId("dashboardCard").classList.remove("hidden");
+  byId("dashName").textContent=student.fullName||"دانش‌آموز";
+  byId("dashUsername").textContent=student.username||"—";
+  byId("dashPhone").textContent=student.phone||"—";
+  byId("dashSchool").textContent=student.schoolName||"—";
+  byId("dashTrack").textContent=student.academicTrack||"—";
+  byId("dashGrade").textContent=student.grade||"—";
+  showMessage("");
+  loadExamHistory();
+}
+
+function escapeHTML(value){
+  return String(value??"").replace(/[&<>"']/g,char=>({
+    "&":"&amp;",
+    "<":"&lt;",
+    ">":"&gt;",
+    '"':"&quot;",
+    "'":"&#39;"
+  })[char]);
+}
+
+function formatExamDate(value){
+  if(!value)return "نامشخص";
+  const date=new Date(value);
+  if(Number.isNaN(date.getTime()))return "نامشخص";
+  return date.toLocaleDateString("fa-IR");
+}
+
+async function loadExamHistory(){
+  const loading=byId("historyLoading");
+  const list=byId("historyList");
+
+  loading.textContent="در حال دریافت سوابق آزمون‌ها...";
+  list.innerHTML="";
+
+  try{
+    const data=await api("/api/student/exam-history");
+
+    const exams=Array.isArray(data.exams)?data.exams:[];
+
+    if(!exams.length){
+      loading.textContent="هنوز سابقه آزمونی برای حساب شما ثبت نشده است.";
+      return;
     }
+
+    loading.textContent="";
+
+    const statusLabels={
+      unpaid:"پرداخت نشده",
+      paid_not_started:"پرداخت شده؛ شروع نشده",
+      in_progress:"در حال انجام",
+      finished:"پایان یافته"
+    };
+
+    list.innerHTML=exams.map(exam=>{
+      const title=escapeHTML(exam.title||"آزمون");
+      const status=escapeHTML(statusLabels[exam.status]||"نامشخص");
+      const date=escapeHTML(formatExamDate(exam.createdAt));
+      const amount=Number(exam.amount||0).toLocaleString("fa-IR");
+
+      let stats="";
+
+      if(exam.status==="finished"){
+        stats=`
+          <div class="exam-stats">
+            <div class="exam-stat"><span>نمره</span><strong>${exam.score==null?"—":escapeHTML(exam.score)}</strong></div>
+            <div class="exam-stat"><span>درست</span><strong>${Number(exam.correct||0).toLocaleString("fa-IR")}</strong></div>
+            <div class="exam-stat"><span>غلط</span><strong>${Number(exam.wrong||0).toLocaleString("fa-IR")}</strong></div>
+            <div class="exam-stat"><span>نزده</span><strong>${Number(exam.empty||0).toLocaleString("fa-IR")}</strong></div>
+          </div>`;
+      }
+
+      return `
+        <article class="exam-item">
+          <div class="exam-head">
+            <div>
+              <div class="exam-title">${title}</div>
+              <div class="exam-date">تاریخ ثبت: ${date}</div>
+            </div>
+            <span class="exam-badge">${status}</span>
+          </div>
+          <div class="exam-date">مبلغ آزمون: ${amount} تومان</div>
+          ${stats}
+        </article>`;
+    }).join("");
+
+  }catch(error){
+    loading.textContent=error.message||"دریافت سوابق آزمون ناموفق بود.";
+  }
+}
     async function loadCurrentStudent(){
       try{
         const data=await api("/api/student/me");
