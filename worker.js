@@ -1095,6 +1095,85 @@ const upload = await fetch(
           }
         });
       }
+            // =========================================================
+      // STUDENT EXAM ANSWER SHEET
+      // مشاهده پاسخنامه آزمون دانش‌آموز
+      // =========================================================
+      if (
+        request.method === "GET" &&
+        url.pathname === "/api/student/exam-review"
+      ) {
+        const student = await getValidStudentSession(request,env);
+
+        if (!student) {
+          return json({
+            ok:false,
+            error:"برای مشاهده پاسخنامه ابتدا وارد حساب شوید."
+          },401,cors);
+        }
+
+        const attemptId = String(
+          url.searchParams.get("attemptId") || ""
+        ).trim();
+
+        if (!attemptId) {
+          return json({
+            ok:false,
+            error:"شناسه آزمون ارسال نشده است."
+          },400,cors);
+        }
+
+        const data = await env.DB.prepare(`
+          SELECT
+            a.id AS attempt_id,
+            a.finished_at,
+            o.id AS order_id,
+            o.exam_id,
+            o.status AS payment_status,
+            e.title AS exam_title
+          FROM attempts a
+          JOIN orders o
+            ON o.id = a.order_id
+          JOIN exams e
+            ON e.id = o.exam_id
+          WHERE a.id = ?
+            AND o.phone = ?
+          LIMIT 1
+        `).bind(attemptId,student.phone).first();
+
+        if (!data) {
+          return json({
+            ok:false,
+            error:"پاسخنامه این آزمون برای حساب شما پیدا نشد."
+          },404,cors);
+        }
+
+        if (
+          data.payment_status !== "paid" &&
+          data.payment_status !== "free"
+        ) {
+          return json({
+            ok:false,
+            error:"برای مشاهده پاسخنامه، پرداخت آزمون باید تأیید شده باشد."
+          },403,cors);
+        }
+
+        if (!data.finished_at) {
+          return json({
+            ok:false,
+            error:"پاسخنامه پس از پایان آزمون قابل مشاهده است."
+          },409,cors);
+        }
+
+        const result = await buildResult(env,attemptId);
+
+        return json({
+          ...result,
+          examTitle:data.exam_title || "آزمون",
+          orderId:data.order_id,
+          examId:data.exam_id
+        },200,cors);
+      }
 
       if (request.method === "POST" && url.pathname === "/api/student/logout") {
         const token = getCookie(request,"student_session");
