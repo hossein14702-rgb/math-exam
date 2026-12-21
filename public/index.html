@@ -5554,8 +5554,9 @@ async function initializePage(){
         localStorage.getItem("math_exam_paid")
     );
     const hasExplicitExamId = Number(new URLSearchParams(window.location.search).get("examId")) > 0;
+ const showExamCatalog = new URLSearchParams(window.location.search).get("showExams") === "1";
  
-    if (!hasPaymentQuery && !hasSavedFlow && !hasExplicitExamId) {
+if (!hasPaymentQuery && !hasSavedFlow && !hasExplicitExamId && !showExamCatalog) {
         hide("startCard");
         hide("paymentCard");
         hide("rulesCard");
