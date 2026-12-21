@@ -1096,6 +1096,112 @@ const upload = await fetch(
         });
       }
             // =========================================================
+      // STUDENT TOPIC ANALYSIS
+      // تحلیل نقاط قوت و ضعف مباحث دانش‌آموز
+      // =========================================================
+      if (
+        request.method === "GET" &&
+        url.pathname === "/api/student/topic-analysis"
+      ) {
+        const student = await getValidStudentSession(request,env);
+
+        if (!student) {
+          return json({
+            ok:false,
+            error:"برای مشاهده تحلیل تحصیلی ابتدا وارد شوید."
+          },401,cors);
+        }
+
+        const result = await env.DB.prepare(`
+          SELECT
+            aq.folder_id_snapshot AS folder_id,
+            aq.folder_name_snapshot AS folder_name,
+
+            COUNT(*) AS total,
+
+            SUM(
+              CASE
+                WHEN aq.is_correct = 1 THEN 1
+                ELSE 0
+              END
+            ) AS correct,
+
+            SUM(
+              CASE
+                WHEN aq.selected_index IS NOT NULL
+                  AND aq.is_correct = 0
+                THEN 1
+                ELSE 0
+              END
+            ) AS wrong,
+
+            SUM(
+              CASE
+                WHEN aq.selected_index IS NULL THEN 1
+                ELSE 0
+              END
+            ) AS empty
+
+          FROM attempt_questions aq
+
+          JOIN attempts a
+            ON a.id = aq.attempt_id
+
+          JOIN orders o
+            ON o.id = a.order_id
+
+          WHERE o.phone = ?
+            AND o.status IN ('paid','free')
+            AND a.finished_at IS NOT NULL
+
+          GROUP BY
+            aq.folder_id_snapshot,
+            aq.folder_name_snapshot
+
+          ORDER BY total DESC
+        `).bind(student.phone).all();
+
+        const topics = (result.results || []).map(row => {
+          const total = Number(row.total || 0);
+          const correct = Number(row.correct || 0);
+          const wrong = Number(row.wrong || 0);
+          const empty = Number(row.empty || 0);
+
+          const accuracy = total > 0
+            ? Math.round((correct / total) * 100)
+            : 0;
+
+          let level = "متوسط";
+
+          if (total >= 3) {
+            if (accuracy >= 75) {
+              level = "قوت";
+            } else if (accuracy <= 50) {
+              level = "ضعف";
+            }
+          } else {
+            level = "داده ناکافی";
+          }
+
+          return {
+            folderId:row.folder_id || null,
+            topic:row.folder_name || "بدون مبحث مشخص",
+            total,
+            correct,
+            wrong,
+            empty,
+            accuracy,
+            level
+          };
+        });
+
+        return json({
+          ok:true,
+          topics,
+          minimumSampleSize:3
+        },200,cors);
+      }
+            // =========================================================
       // STUDENT EXAM ANSWER SHEET
       // مشاهده پاسخنامه آزمون دانش‌آموز
       // =========================================================
