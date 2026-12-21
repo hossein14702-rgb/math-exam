@@ -457,6 +457,161 @@ async function loadExamHistory(){
     loading.textContent=error.message||"دریافت سوابق آزمون ناموفق بود.";
   }
 }
+   async function loadExamReview(attemptId){
+  const panel=byId("reviewPanel");
+  const historyTitle=byId("historyTitle");
+  const historyLoading=byId("historyLoading");
+  const historyList=byId("historyList");
+
+  historyTitle.classList.add("hidden");
+  historyLoading.classList.add("hidden");
+  historyList.classList.add("hidden");
+
+  panel.classList.remove("hidden");
+  panel.innerHTML="<p>در حال دریافت پاسخنامه...</p>";
+
+  try{
+    const data=await api(
+      "/api/student/exam-review?attemptId="+encodeURIComponent(attemptId)
+    );
+
+    const sheet=Array.isArray(data.sheet)?data.sheet:[];
+
+    if(!sheet.length){
+      throw new Error("اطلاعات پاسخنامه پیدا نشد.");
+    }
+
+    const resultLabels={
+      correct:"پاسخ صحیح",
+      wrong:"پاسخ نادرست",
+      empty:"بدون پاسخ"
+    };
+
+    const questionsHTML=sheet.map(q=>{
+      const options=Array.isArray(q.options)?q.options:[];
+
+      const optionsHTML=options.map((option,index)=>{
+        const isCorrect=index===Number(q.correctIndex);
+        const isSelected=q.selectedIndex!==null &&
+          q.selectedIndex!==undefined &&
+          index===Number(q.selectedIndex);
+
+        let className="review-option";
+        let label="";
+
+        if(isCorrect){
+          className+=" correct";
+          label=" ✓ پاسخ صحیح";
+        }
+
+        if(isSelected && !isCorrect){
+          className+=" selected-wrong";
+          label+=" ✗ پاسخ شما";
+        }else if(isSelected && isCorrect){
+          label+=" پاسخ شما";
+        }
+
+        return `
+          <div class="${className}">
+            ${String.fromCharCode(65+index)}.
+            ${escapeHTML(option)}
+            <strong>${label}</strong>
+          </div>`;
+      }).join("");
+
+      const images=Array.isArray(q.images)?q.images:[];
+      const imagesHTML=images.map(item=>{
+        const src=typeof item==="string"
+          ? item
+          : item?.url;
+
+        if(typeof src!=="string" ||
+          !(/^(https?:\/\/|\/)/i.test(src))){
+          return "";
+        }
+
+        return `
+          <img
+            src="${escapeHTML(src)}"
+            alt="تصویر سؤال ${Number(q.number)||""}"
+            loading="lazy">`;
+      }).join("");
+
+      const result=resultLabels[q.result]||"نامشخص";
+
+      return `
+        <article class="review-question">
+          <div class="review-question-title">
+            سؤال ${Number(q.number)||""}:
+            ${escapeHTML(q.question||"")}
+          </div>
+
+          <div class="review-images">${imagesHTML}</div>
+
+          <div>${optionsHTML}</div>
+
+          <div class="review-result">
+            نتیجه: ${result}
+          </div>
+        </article>`;
+    }).join("");
+
+    panel.innerHTML=`
+      <div class="review-header">
+        <h2 class="section-title">
+          پاسخنامه: ${escapeHTML(data.examTitle||"آزمون")}
+        </h2>
+      </div>
+
+      <div class="review-summary">
+        <div class="exam-stat">
+          <span>نمره</span>
+          <strong>${escapeHTML(data.score??"—")}</strong>
+        </div>
+        <div class="exam-stat">
+          <span>درست</span>
+          <strong>${Number(data.correct||0)}</strong>
+        </div>
+        <div class="exam-stat">
+          <span>غلط</span>
+          <strong>${Number(data.wrong||0)}</strong>
+        </div>
+        <div class="exam-stat">
+          <span>نزده</span>
+          <strong>${Number(data.empty||0)}</strong>
+        </div>
+      </div>
+
+      <div class="review-actions no-print">
+        <button class="btn" type="button" onclick="window.print()">
+          چاپ پاسخنامه
+        </button>
+        <button class="btn secondary" type="button" onclick="closeExamReview()">
+          بازگشت به سوابق
+        </button>
+      </div>
+
+      ${questionsHTML}
+    `;
+
+  }catch(error){
+    panel.innerHTML=`
+      <p class="message error">
+        ${escapeHTML(error.message||"دریافت پاسخنامه ناموفق بود.")}
+      </p>
+      <button class="btn secondary no-print"
+        type="button" onclick="closeExamReview()">
+        بازگشت به سوابق
+      </button>`;
+  }
+}
+
+function closeExamReview(){
+  byId("reviewPanel").classList.add("hidden");
+  byId("historyTitle").classList.remove("hidden");
+  byId("historyLoading").classList.remove("hidden");
+  byId("historyList").classList.remove("hidden");
+} 
     async function loadCurrentStudent(){
       try{
         const data=await api("/api/student/me");
