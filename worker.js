@@ -2448,6 +2448,178 @@ if (!selectedSlot) {
       }
 
       // =========================================================
+      // POST /api/student/bookings/pay
+      // شروع پرداخت رزرو کلاس خصوصی
+      // =========================================================
+      if (
+        request.method === "POST" &&
+        url.pathname === "/api/student/bookings/pay"
+      ) {
+        const student = await getValidStudentSession(request, env);
+
+        if (!student) {
+          return json({
+            ok: false,
+            error: "ابتدا وارد حساب دانش‌آموزی شوید."
+          }, 401, cors);
+        }
+
+        const body = await request.json().catch(() => ({}));
+        const bookingId = String(body.bookingId || "").trim();
+
+        if (!bookingId) {
+          return json({
+            ok: false,
+            error: "شناسه رزرو معتبر نیست."
+          }, 400, cors);
+        }
+
+        const now = new Date();
+        const nowIso = now.toISOString();
+
+        const booking = await env.DB.prepare(`
+          SELECT
+            id,
+            student_id,
+            payer_name,
+            payer_phone,
+            amount,
+            status,
+            payment_status,
+            payment_authority,
+            expires_at
+          FROM student_bookings
+          WHERE id = ?
+            AND student_id = ?
+          LIMIT 1
+        `).bind(bookingId, student.student_id).first();
+
+        if (!booking) {
+          return json({
+            ok: false,
+            error: "رزرو پیدا نشد یا متعلق به حساب شما نیست."
+          }, 404, cors);
+        }
+
+        if (
+          booking.status !== "pending_payment" ||
+          booking.payment_status !== "unpaid" ||
+          !booking.expires_at ||
+          Date.parse(booking.expires_at) <= now.getTime()
+        ) {
+          return json({
+            ok: false,
+            error: "مهلت پرداخت این رزرو تمام شده یا رزرو دیگر قابل پرداخت نیست."
+          }, 409, cors);
+        }
+
+        const amount = Number(booking.amount);
+
+        if (!Number.isSafeInteger(amount) || amount <= 0) {
+          return json({
+            ok: false,
+            error: "مبلغ رزرو معتبر نیست."
+          }, 400, cors);
+        }
+
+        const vpsBase = String(env.VPS_BASE_URL || "").trim();
+
+        if (!vpsBase) {
+          return json({
+            ok: false,
+            error: "سرور پرداخت هنوز فعال نیست."
+          }, 503, cors);
+        }
+
+        const callbackUrl =
+          `${url.origin}/api/student/bookings/payment-callback?bookingId=${encodeURIComponent(bookingId)}`;
+
+        let paymentResponse;
+
+        try {
+          const vpsResponse = await fetch(
+            `${vpsBase.replace(/\/+$/, "")}/pay`,
+            {
+              method: "POST",
+              headers: {
+                "Content-Type": "application/json",
+                ...(env.PAYMENT_VPS_SECRET
+                  ? {
+                      "X-Bridge-Secret": String(env.PAYMENT_VPS_SECRET)
+                    }
+                  : {})
+              },
+              body: JSON.stringify({
+                orderId: bookingId,
+                amount: amount * 10,
+                description: `رزرو کلاس خصوصی - ${booking.payer_name}`,
+                callbackUrl,
+                phone: booking.payer_phone
+              })
+            }
+          );
+
+          paymentResponse = await vpsResponse.json();
+        } catch (error) {
+          console.error("Booking payment request error:", error);
+
+          return json({
+            ok: false,
+            error: "ارتباط با سرور پرداخت برقرار نشد."
+          }, 502, cors);
+        }
+
+        if (
+          !paymentResponse ||
+          paymentResponse.ok !== true ||
+          !paymentResponse.authority ||
+          !paymentResponse.paymentUrl
+        ) {
+          return json({
+            ok: false,
+            error: paymentResponse?.error || "ایجاد لینک پرداخت ناموفق بود."
+          }, 502, cors);
+        }
+
+        const authority = String(paymentResponse.authority).trim();
+
+        const update = await env.DB.prepare(`
+          UPDATE student_bookings
+          SET payment_authority = ?,
+              updated_at = ?
+          WHERE id = ?
+            AND student_id = ?
+            AND status = 'pending_payment'
+            AND payment_status = 'unpaid'
+            AND expires_at > ?
+        `).bind(
+          authority,
+          nowIso,
+          bookingId,
+          student.student_id,
+          nowIso
+        ).run();
+
+        if (Number(update?.meta?.changes || 0) !== 1) {
+          return json({
+            ok: false,
+            error: "مهلت رزرو تمام شده است. لطفاً دوباره ساعت را انتخاب کنید."
+          }, 409, cors);
+        }
+
+        return json({
+          ok: true,
+          bookingId,
+          amount,
+          paymentUrl: paymentResponse.paymentUrl,
+          message: "لینک پرداخت با موفقیت ایجاد شد."
+        }, 200, {
+          ...cors,
+          "Cache-Control": "no-store"
+        });
+      }
+
+      // =========================================================
       // محافظت تمام مسیرهای /api/teacher/*
       // =========================================================
       let teacherSession = null;
