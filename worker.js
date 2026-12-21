@@ -1778,12 +1778,17 @@ const result = Number(snapshotCheck?.total || 0) > 0
         const now = new Date();
         const nowIso = now.toISOString();
 
-        const tehranDate = new Intl.DateTimeFormat("en-CA", {
+                const tehranDateParts = new Intl.DateTimeFormat("en-US", {
           timeZone: "Asia/Tehran",
           year: "numeric",
           month: "2-digit",
           day: "2-digit"
-        }).format(now);
+        }).formatToParts(now);
+
+        const tehranYear = tehranDateParts.find(p => p.type === "year").value;
+        const tehranMonth = tehranDateParts.find(p => p.type === "month").value;
+        const tehranDay = tehranDateParts.find(p => p.type === "day").value;
+        const tehranDate = `${tehranYear}-${tehranMonth}-${tehranDay}`;
 
         if (date <= tehranDate) {
           return json({
