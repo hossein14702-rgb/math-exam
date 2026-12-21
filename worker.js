@@ -6265,9 +6265,11 @@ const result = Number(snapshotCheck?.total || 0) > 0
                   correct_index_snapshot,
                   duration_seconds_snapshot,
                   images_json_snapshot,
+                  folder_id_snapshot,
+                  folder_name_snapshot,
                   started_at
                 )
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
               `)
               .bind(
                 attemptId,
