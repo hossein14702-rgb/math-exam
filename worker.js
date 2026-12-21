@@ -2615,6 +2615,8 @@ if (!selectedSlot) {
         return json({
           ok: true,
           bookingId,
+          expiresAt: paymentExpiresAt,
+          expiresInSeconds: 300,
           amount,
           paymentUrl: paymentResponse.paymentUrl,
           message: "لینک پرداخت با موفقیت ایجاد شد."
