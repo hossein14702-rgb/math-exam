@@ -9094,35 +9094,54 @@ async function buildResult(
       } else {
         empty++;
       }
- 
-      const compact =
-        compactOptions([
-          row.option_a_snapshot,
-          row.option_b_snapshot,
-          row.option_c_snapshot,
-          row.option_d_snapshot,
-        ]);
- 
-      return {
- 
-        number:
-          Number(row.question_order) + 1,
- 
-        question:
-          row.question_text_snapshot,
- 
-        images: parseQuestionImages(row.images_json_snapshot),
- 
-        options:
-          compact.options,
- 
-        selectedIndex:
-          row.selected_index,
- 
-        correctIndex:
-          Number(
-            row.correct_index_snapshot
-          ),
+ const optionValues = [
+  row.option_a_snapshot,
+  row.option_b_snapshot,
+  row.option_c_snapshot,
+  row.option_d_snapshot,
+];
+
+const compact = compactOptions(
+  optionValues,
+  Number(row.correct_index_snapshot)
+);
+
+const selectedCompact =
+  row.selected_index === null ||
+  row.selected_index === undefined
+    ? null
+    : remapCorrectIndex(
+        optionValues,
+        Number(row.selected_index)
+      );
+
+return {
+  number:
+    Number(row.question_order) + 1,
+
+  question:
+    row.question_text_snapshot,
+
+  images:
+    parseQuestionImages(row.images_json_snapshot),
+
+  options:
+    compact.options,
+
+  selectedIndex:
+    selectedCompact,
+
+  correctIndex:
+    compact.correctIndex,
+
+  result,
+
+  elapsedSeconds:
+    row.elapsed_seconds,
+
+  durationSeconds:
+    Number(row.duration_seconds_snapshot || 30),
+};
  
         result,
  
