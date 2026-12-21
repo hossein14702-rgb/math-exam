@@ -1012,6 +1012,7 @@ const upload = await fetch(
               FROM attempt_questions aq
               WHERE aq.attempt_id = a.id
                 AND aq.is_correct = 0
+                AND aq.selected_index IS NOT NULL
             ) AS wrong_count,
 
             (
