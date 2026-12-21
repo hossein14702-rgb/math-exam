@@ -1631,6 +1631,97 @@ const result = Number(snapshotCheck?.total || 0) > 0
         });
       }
 
+
+      // =========================================================
+      // فهرست عمومی کلاس‌های حضوری فعال هر معلم
+      // =========================================================
+      if (
+        request.method === "GET" &&
+        url.pathname === "/api/public/teachers/classes"
+      ) {
+        const teacherId = String(
+          url.searchParams.get("teacherId") || ""
+        ).trim();
+
+        if (!teacherId) {
+          return json({
+            ok: false,
+            error: "شناسه معلم معتبر نیست."
+          }, 400, cors);
+        }
+
+        await env.DB.prepare(`
+          CREATE TABLE IF NOT EXISTS teacher_classes (
+            id TEXT PRIMARY KEY,
+            teacher_id TEXT NOT NULL,
+            title TEXT NOT NULL,
+            mode TEXT NOT NULL CHECK(mode IN ('online','onsite')),
+            description TEXT NOT NULL DEFAULT '',
+            location TEXT NOT NULL DEFAULT '',
+            online_platform TEXT NOT NULL DEFAULT '',
+            price_one INTEGER NOT NULL DEFAULT 0,
+            price_two INTEGER NOT NULL DEFAULT 0,
+            price_three INTEGER NOT NULL DEFAULT 0,
+            duration_minutes INTEGER NOT NULL DEFAULT 60 CHECK(duration_minutes=60),
+            active INTEGER NOT NULL DEFAULT 1,
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL
+          )
+        `).run();
+
+        const teacher = await env.DB.prepare(`
+          SELECT id
+          FROM platform_teachers
+          WHERE id = ?
+            AND status = 'active'
+            AND application_status = 'approved'
+          LIMIT 1
+        `).bind(teacherId).first();
+
+        if (!teacher) {
+          return json({
+            ok: false,
+            error: "معلم موردنظر پیدا نشد یا هنوز تأیید نشده است."
+          }, 404, cors);
+        }
+
+        const result = await env.DB.prepare(`
+          SELECT
+            id,
+            title,
+            description,
+            location,
+            price_one,
+            price_two,
+            price_three,
+            duration_minutes
+          FROM teacher_classes
+          WHERE teacher_id = ?
+            AND mode = 'onsite'
+            AND active = 1
+          ORDER BY created_at DESC
+        `).bind(teacherId).all();
+
+        const classes = (result.results || []).map(c => ({
+          classId: c.id,
+          title: c.title || "",
+          description: c.description || "",
+          location: c.location || "",
+          priceOne: Number(c.price_one || 0),
+          priceTwo: Number(c.price_two || 0),
+          priceThree: Number(c.price_three || 0),
+          durationMinutes: 60
+        }));
+
+        return json({
+          ok: true,
+          teacherId,
+          classes
+        }, 200, {
+          ...cors,
+          "Cache-Control": "no-store"
+        });
+      }
       // =========================================================
       // محافظت تمام مسیرهای /api/teacher/*
       // =========================================================
