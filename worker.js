@@ -2901,8 +2901,7 @@ const result = Number(snapshotCheck?.total || 0) > 0
           exam_folder_rules:["id","exam_id","folder_id","selection_count","selection_mode"],
           exam_manual_questions:["exam_id","question_id","sort_order"],
           orders:["id","exam_id","name","phone","school_name","grade","academic_track","amount","status","created_at","paid_at","email","ref_id","authority"],
-          attempts:["id","order_id","started_at","finished_at","score","correct_count","wrong_count","empty_count","current_question","question_started_at"],
-          attempt_questions:["id","attempt_id","question_id","question_order","question_text_snapshot","option_a_snapshot","option_b_snapshot","option_c_snapshot","option_d_snapshot","correct_index_snapshot","duration_seconds_snapshot","selected_index","started_at","answered_at","elapsed_seconds","is_correct","images_json_snapshot"],
+          attempts:["id","order_id","started_at","finished_at","score","correct_count","wrong_count","empty_count","current_question","question_started_at"],attempt_questions:["id","attempt_id","question_id","question_order","question_text_snapshot","option_a_snapshot","option_b_snapshot","option_c_snapshot","option_d_snapshot","correct_index_snapshot","duration_seconds_snapshot","selected_index","started_at","answered_at","elapsed_seconds","is_correct","images_json_snapshot","folder_id_snapshot","folder_name_snapshot"],
           attempt_answers:["id","attempt_id","question_index","selected_index","answered_at"],
           exam_feedback:["id","attempt_id","order_id","exam_id","rating","comment","created_at"],
           ai_teacher_config:["id","config_json","version","updated_at"]
