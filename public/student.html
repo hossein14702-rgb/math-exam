@@ -348,12 +348,13 @@ async function loadExamHistory(){
       }
       let reviewButton="";
 
-      if(exam.status==="finished" && exam.attemptId){
+            if(exam.status==="finished" && exam.attemptId){
         reviewButton=`
           <button
             class="btn small-btn"
             type="button"
-            onclick="loadExamReview('${escapeHTML(exam.attemptId)}')">
+            data-attempt-id="${escapeHTML(exam.attemptId)}"
+            onclick="loadExamReview(this.dataset.attemptId)">
             مشاهده پاسخنامه
           </button>`;
       }
