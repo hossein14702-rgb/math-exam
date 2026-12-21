@@ -9134,26 +9134,60 @@ return {
   correctIndex:
     compact.correctIndex,
 
-  result,
+  const sheet = questions.map(row => {
+    let result = "empty";
 
-  elapsedSeconds:
-    row.elapsed_seconds,
+    if (
+      row.selected_index !== null &&
+      row.selected_index !== undefined
+    ) {
+      if (
+        Number(row.selected_index) ===
+        Number(row.correct_index_snapshot)
+      ) {
+        correct++;
+        result = "correct";
+      } else {
+        wrong++;
+        result = "wrong";
+      }
+    } else {
+      empty++;
+    }
 
-  durationSeconds:
-    Number(row.duration_seconds_snapshot || 30),
-};
- 
-        result,
- 
-        elapsedSeconds:
-          row.elapsed_seconds,
- 
-        durationSeconds:
-          Number(
-            row.duration_seconds_snapshot || 30
-          ),
-      };
-    });
+    const optionValues = [
+      row.option_a_snapshot,
+      row.option_b_snapshot,
+      row.option_c_snapshot,
+      row.option_d_snapshot,
+    ];
+
+    const compact = compactOptions(
+      optionValues,
+      Number(row.correct_index_snapshot)
+    );
+
+    const selectedCompact =
+      row.selected_index === null ||
+      row.selected_index === undefined
+        ? null
+        : remapCorrectIndex(
+            optionValues,
+            Number(row.selected_index)
+          );
+
+    return {
+      number: Number(row.question_order) + 1,
+      question: row.question_text_snapshot,
+      images: parseQuestionImages(row.images_json_snapshot),
+      options: compact.options,
+      selectedIndex: selectedCompact,
+      correctIndex: compact.correctIndex,
+      result,
+      elapsedSeconds: row.elapsed_seconds,
+      durationSeconds: Number(row.duration_seconds_snapshot || 30),
+    };
+  });
  
   const total =
     questions.length;
