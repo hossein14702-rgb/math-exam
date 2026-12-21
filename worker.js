@@ -1993,6 +1993,415 @@ const result = Number(snapshotCheck?.total || 0) > 0
         });
       }
 
+      
+      // =========================================================
+      // POST /api/student/bookings/hold
+      // ایجاد رزرو موقت کلاس حضوری با مهلت پرداخت ۵ دقیقه
+      // =========================================================
+      if (
+        request.method === "POST" &&
+        url.pathname === "/api/student/bookings/hold"
+      ) {
+        const student = await getValidStudentSession(request, env);
+
+        if (!student) {
+          return json({
+            ok: false,
+            error: "ابتدا وارد حساب دانش‌آموزی شوید."
+          }, 401, cors);
+        }
+
+        const body = await request.json();
+
+        const classId = String(body.classId || "").trim();
+        const date = String(body.date || "").trim();
+        const startTime = String(body.startTime || "").trim();
+        const participants = Array.isArray(body.participants)
+          ? body.participants
+          : [];
+
+        const validDate =
+          /^20\d{2}-\d{2}-\d{2}$/.test(date) &&
+          !Number.isNaN(Date.parse(date + "T00:00:00Z")) &&
+          new Date(date + "T00:00:00Z").toISOString().slice(0, 10) === date;
+
+        if (
+          !classId ||
+          !validDate ||
+          !/^([01]\d|2[0-3]):00$/.test(startTime) ||
+          participants.length < 1 ||
+          participants.length > 3
+        ) {
+          return json({
+            ok: false,
+            error: "اطلاعات رزرو یا تعداد شرکت‌کنندگان معتبر نیست."
+          }, 400, cors);
+        }
+
+        const normalizedParticipants = [];
+
+        for (const item of participants) {
+          const fullName = String(item.fullName || "").trim();
+          const phone = normalizePhone(item.phone);
+
+          if (!fullName || !/^09\d{9}$/.test(phone)) {
+            return json({
+              ok: false,
+              error: "نام و شماره موبایل تمام شرکت‌کنندگان را صحیح وارد کنید."
+            }, 400, cors);
+          }
+
+          if (normalizedParticipants.some(p => p.phone === phone)) {
+            return json({
+              ok: false,
+              error: "شماره موبایل شرکت‌کنندگان نباید تکراری باشد."
+            }, 400, cors);
+          }
+
+          normalizedParticipants.push({ fullName, phone });
+        }
+
+        const classInfo = await env.DB.prepare(`
+          SELECT
+            c.id,
+            c.teacher_id,
+            c.mode,
+            c.duration_minutes,
+            c.price_one,
+            c.price_two,
+            c.price_three
+          FROM teacher_classes c
+          JOIN platform_teachers t ON t.id = c.teacher_id
+          WHERE c.id = ?
+            AND c.mode = 'onsite'
+            AND c.active = 1
+            AND t.status = 'active'
+            AND t.application_status = 'approved'
+          LIMIT 1
+        `).bind(classId).first();
+
+        if (!classInfo) {
+          return json({
+            ok: false,
+            error: "کلاس حضوری فعال پیدا نشد."
+          }, 404, cors);
+        }
+
+        if (Number(classInfo.duration_minutes) !== 60) {
+          return json({
+            ok: false,
+            error: "مدت کلاس باید دقیقاً ۶۰ دقیقه باشد."
+          }, 400, cors);
+        }
+
+        const participantCount = normalizedParticipants.length;
+
+        const amount = Number(
+          participantCount === 1
+            ? classInfo.price_one
+            : participantCount === 2
+              ? classInfo.price_two
+              : classInfo.price_three
+        );
+
+        if (!Number.isSafeInteger(amount) || amount <= 0) {
+          return json({
+            ok: false,
+            error: "قیمت این ظرفیت برای کلاس معتبر نیست."
+          }, 400, cors);
+        }
+
+        const now = new Date();
+        const nowIso = now.toISOString();
+        const expiresAt = new Date(
+          now.getTime() + 5 * 60 * 1000
+        ).toISOString();
+
+        const dateParts = new Intl.DateTimeFormat("en-US", {
+          timeZone: "Asia/Tehran",
+          year: "numeric",
+          month: "2-digit",
+          day: "2-digit"
+        }).formatToParts(now);
+
+        const getPart = type =>
+          dateParts.find(p => p.type === type).value;
+
+        const tehranDate =
+          `${getPart("year")}-${getPart("month")}-${getPart("day")}`;
+
+        if (date <= tehranDate) {
+          return json({
+            ok: false,
+            error: "رزرو برای امروز یا تاریخ گذشته امکان‌پذیر نیست."
+          }, 400, cors);
+        }
+
+        const [year, month, day] = date.split("-").map(Number);
+        const [hour, minute] = startTime.split(":").map(Number);
+
+        const targetUtc = Date.UTC(
+          year, month - 1, day, hour, minute
+        );
+
+        const formatter = new Intl.DateTimeFormat("en-GB", {
+          timeZone: "Asia/Tehran",
+          year: "numeric",
+          month: "2-digit",
+          day: "2-digit",
+          hour: "2-digit",
+          minute: "2-digit",
+          hourCycle: "h23"
+        });
+
+        let startTimestamp = targetUtc;
+
+        for (let i = 0; i < 3; i++) {
+          const parts = formatter.formatToParts(
+            new Date(startTimestamp)
+          );
+
+          const get = type =>
+            Number(parts.find(p => p.type === type).value);
+
+          const representedUtc = Date.UTC(
+            get("year"),
+            get("month") - 1,
+            get("day"),
+            get("hour"),
+            get("minute")
+          );
+
+          startTimestamp -= representedUtc - startTimestamp;
+        }
+
+        if (startTimestamp < Date.now() + 24 * 60 * 60 * 1000) {
+          return json({
+            ok: false,
+            error: "رزرو باید حداقل ۲۴ ساعت زودتر انجام شود."
+          }, 400, cors);
+        }
+
+        const endMinutes = hour * 60 + minute + 60;
+
+        if (endMinutes > 24 * 60) {
+          return json({
+            ok: false,
+            error: "این ساعت برای رزرو معتبر نیست."
+          }, 400, cors);
+        }
+
+        const endTime =
+          `${String(Math.floor(endMinutes / 60)).padStart(2, "0")}:${String(endMinutes % 60).padStart(2, "0")}`;
+
+        const weekday = new Date(
+          date + "T12:00:00Z"
+        ).getUTCDay();
+
+        const [weekly, exceptionResult] = await Promise.all([
+          env.DB.prepare(`
+            SELECT enabled, start_time, end_time
+            FROM teacher_weekly_availability
+            WHERE teacher_id = ? AND weekday = ?
+            LIMIT 1
+          `).bind(classInfo.teacher_id, weekday).first(),
+
+          env.DB.prepare(`
+            SELECT type, start_time, end_time
+            FROM teacher_availability_exceptions
+            WHERE teacher_id = ? AND exception_date = ?
+            ORDER BY created_at ASC
+          `).bind(classInfo.teacher_id, date).all()
+        ]);
+
+        const exceptions = exceptionResult.results || [];
+
+        let allowed =
+          !!weekly &&
+          Number(weekly.enabled) === 1 &&
+          startTime >= weekly.start_time &&
+          endTime <= weekly.end_time;
+
+        for (const ex of exceptions) {
+          if (
+            ex.type === "open" &&
+            ex.start_time &&
+            ex.end_time &&
+            startTime >= ex.start_time &&
+            endTime <= ex.end_time
+          ) {
+            allowed = true;
+          }
+        }
+
+        for (const ex of exceptions) {
+          if (ex.type !== "closed") continue;
+
+          if (!ex.start_time || !ex.end_time) {
+            allowed = false;
+            continue;
+          }
+
+          if (startTime < ex.end_time && endTime > ex.start_time) {
+            allowed = false;
+          }
+        }
+
+        if (!allowed) {
+          return json({
+            ok: false,
+            error: "این ساعت در برنامه کاری معلم قرار ندارد."
+          }, 409, cors);
+        }
+
+        const bookingId = crypto.randomUUID();
+
+        const statements = [
+          env.DB.prepare(`
+            UPDATE student_bookings
+            SET status = 'expired',
+                updated_at = ?
+            WHERE teacher_id = ?
+              AND status = 'pending_payment'
+              AND payment_status = 'unpaid'
+              AND expires_at IS NOT NULL
+              AND expires_at <= ?
+          `).bind(nowIso, classInfo.teacher_id, nowIso),
+
+          env.DB.prepare(`
+            INSERT INTO student_bookings (
+              id,
+              teacher_id,
+              class_id,
+              student_id,
+              payer_name,
+              payer_phone,
+              class_mode,
+              booking_date,
+              start_time,
+              end_time,
+              participant_count,
+              amount,
+              status,
+              payment_status,
+              created_at,
+              updated_at,
+              expires_at
+            )
+            SELECT
+              ?, ?, ?, ?, ?, ?, 'onsite',
+              ?, ?, ?, ?, ?,
+              'pending_payment', 'unpaid',
+              ?, ?, ?
+            WHERE NOT EXISTS (
+              SELECT 1
+              FROM student_bookings b
+              WHERE b.teacher_id = ?
+                AND b.booking_date = ?
+                AND b.status IN ('pending_payment', 'confirmed')
+                AND (
+                  b.status = 'confirmed'
+                  OR b.expires_at > ?
+                )
+                AND b.start_time < ?
+                AND b.end_time > ?
+            )
+          `).bind(
+            bookingId,
+            classInfo.teacher_id,
+            classId,
+            student.student_id,
+            student.full_name,
+            student.phone,
+            date,
+            startTime,
+            endTime,
+            participantCount,
+            amount,
+            nowIso,
+            nowIso,
+            expiresAt,
+            classInfo.teacher_id,
+            date,
+            nowIso,
+            endTime,
+            startTime
+          )
+        ];
+
+        for (const participant of normalizedParticipants) {
+          const isPayer = participant.phone === student.phone;
+          const participantStudentId = isPayer
+            ? student.student_id
+            : null;
+
+          statements.push(
+            env.DB.prepare(`
+              INSERT INTO student_booking_participants (
+                id,
+                booking_id,
+                student_id,
+                full_name,
+                phone,
+                is_payer,
+                attendance_status,
+                created_at
+              )
+              SELECT ?, ?, ?, ?, ?, ?, 'pending', ?
+              WHERE EXISTS (
+                SELECT 1
+                FROM student_bookings
+                WHERE id = ?
+                  AND status = 'pending_payment'
+              )
+            `).bind(
+              crypto.randomUUID(),
+              bookingId,
+              participantStudentId,
+              participant.fullName,
+              participant.phone,
+              isPayer ? 1 : 0,
+              nowIso,
+              bookingId
+            )
+          );
+        }
+
+        try {
+          const results = await env.DB.batch(statements);
+          const inserted = Number(results?.[1]?.meta?.changes || 0);
+
+          if (inserted !== 1) {
+            return json({
+              ok: false,
+              error: "این ساعت هم‌اکنون رزرو شده است. لطفاً ساعت دیگری انتخاب کنید."
+            }, 409, cors);
+          }
+        } catch (error) {
+          console.error("Student booking hold error:", error);
+
+          return json({
+            ok: false,
+            error: "ثبت رزرو انجام نشد؛ این ساعت ممکن است هم‌زمان توسط فرد دیگری رزرو شده باشد."
+          }, 409, cors);
+        }
+
+        return json({
+          ok: true,
+          bookingId,
+          amount,
+          participantCount,
+          status: "pending_payment",
+          paymentStatus: "unpaid",
+          expiresAt,
+          expiresInSeconds: 300,
+          message: "رزرو موقت ثبت شد. پنج دقیقه برای پرداخت فرصت دارید."
+        }, 200, {
+          ...cors,
+          "Cache-Control": "no-store"
+        });
+      }
+
       // =========================================================
       // محافظت تمام مسیرهای /api/teacher/*
       // =========================================================
