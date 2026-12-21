@@ -5571,6 +5571,11 @@ if (!hasPaymentQuery && !hasSavedFlow && !hasExplicitExamId && !showExamCatalog)
         document.body.classList.remove("page-loading");
         return;
     }
+ if (showExamCatalog && !hasPaymentQuery && !hasSavedFlow && !hasExplicitExamId) {
+    openExamMenu();
+    document.body.classList.remove("page-loading");
+    return;
+ }
     hide("mainMenu");
     show("student-tabs");
     hide("backToMainButton");
