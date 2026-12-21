@@ -501,6 +501,7 @@ function renderStudentOverview(exams){
 }
  
 
+
 async function loadExamHistory(){
   const loading=byId("historyLoading");
   const list=byId("historyList");
@@ -510,8 +511,10 @@ async function loadExamHistory(){
 
   try{
     const data=await api("/api/student/exam-history");
-
     const exams=Array.isArray(data.exams)?data.exams:[];
+
+    // به‌روزرسانی آمار و نمودار عملکرد تحصیلی
+    renderStudentOverview(exams);
 
     if(!exams.length){
       loading.textContent="هنوز سابقه آزمونی برای حساب شما ثبت نشده است.";
@@ -544,9 +547,10 @@ async function loadExamHistory(){
             <div class="exam-stat"><span>نزده</span><strong>${Number(exam.empty||0).toLocaleString("fa-IR")}</strong></div>
           </div>`;
       }
+
       let reviewButton="";
 
-            if(exam.status==="finished" && exam.attemptId){
+      if(exam.status==="finished" && exam.attemptId){
         reviewButton=`
           <button
             class="btn small-btn"
@@ -556,6 +560,7 @@ async function loadExamHistory(){
             مشاهده پاسخنامه
           </button>`;
       }
+
       return `
         <article class="exam-item">
           <div class="exam-head">
@@ -575,6 +580,7 @@ async function loadExamHistory(){
     loading.textContent=error.message||"دریافت سوابق آزمون ناموفق بود.";
   }
 }
+
    async function loadExamReview(attemptId){
   const panel=byId("reviewPanel");
   const historyTitle=byId("historyTitle");
