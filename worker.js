@@ -9066,78 +9066,7 @@ async function buildResult(
   let correct = 0;
   let wrong = 0;
   let empty = 0;
- 
-  const sheet =
-    questions.map(row => {
- 
-      let result = "empty";
- 
-      if (
-        row.selected_index !== null &&
-        row.selected_index !== undefined
-      ) {
- 
-        if (
-          Number(row.selected_index) ===
-          Number(row.correct_index_snapshot)
-        ) {
- 
-          correct++;
-          result = "correct";
- 
-        } else {
- 
-          wrong++;
-          result = "wrong";
-        }
- 
-      } else {
-        empty++;
-      }
- const optionValues = [
-  row.option_a_snapshot,
-  row.option_b_snapshot,
-  row.option_c_snapshot,
-  row.option_d_snapshot,
-];
-
-const compact = compactOptions(
-  optionValues,
-  Number(row.correct_index_snapshot)
-);
-
-const selectedCompact =
-  row.selected_index === null ||
-  row.selected_index === undefined
-    ? null
-    : remapCorrectIndex(
-        optionValues,
-        Number(row.selected_index)
-      );
-
-return {
-  number:
-    Number(row.question_order) + 1,
-
-  question:
-    row.question_text_snapshot,
-
-  images:
-    parseQuestionImages(row.images_json_snapshot),
-
-  options:
-    compact.options,
-
-  selectedIndex:
-    selectedCompact,
-
-  correctIndex:
-    compact.correctIndex,
-
-  const sheet = questions.map(row => {
-    let result = "empty";
-
-  const sheet = questions.map(row => {
+   const sheet = questions.map(row => {
     let result = "empty";
 
     if (
@@ -9191,6 +9120,7 @@ return {
       durationSeconds: Number(row.duration_seconds_snapshot || 30),
     };
   });
+  
   const total =
     questions.length;
  
