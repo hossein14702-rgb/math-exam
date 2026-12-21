@@ -8577,9 +8577,12 @@ function normalizeQuestionForSnapshot(q) {
         q.duration_seconds || 30
       ),
  
-    folder_id:
+        folder_id:
       q.folder_id ?? null,
- 
+
+    folder_name:
+      q.folder_name ?? null,
+
     active:
       q.active,
  
