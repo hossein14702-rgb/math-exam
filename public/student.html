@@ -66,6 +66,86 @@
     .actions .btn{margin:0}
     .foot{text-align:center;color:#8a98ad;font-size:11px;margin-top:18px}
     @media(max-width:540px){.wrap{width:min(100% - 20px,760px);padding-top:15px}.card{padding:18px;border-radius:17px}h1{font-size:20px}.grid,.info-grid{grid-template-columns:1fr}.inline{align-items:stretch}.inline .small-btn{width:auto}.tab{font-size:12px;padding:10px 5px}.actions{flex-direction:column}}
+    .review-header{
+      display:flex;
+      justify-content:space-between;
+      align-items:center;
+      gap:10px;
+      flex-wrap:wrap;
+      padding-bottom:14px;
+      border-bottom:1px solid #e1e9f5;
+      margin-bottom:16px;
+    }
+    .review-summary{
+      display:grid;
+      grid-template-columns:repeat(4,1fr);
+      gap:8px;
+      margin:14px 0 20px;
+    }
+    .review-question{
+      background:#fff;
+      border:1px solid #e1e9f5;
+      border-radius:12px;
+      padding:14px;
+      margin:12px 0;
+      break-inside:avoid;
+    }
+    .review-question-title{
+      font-weight:800;
+      font-size:14px;
+      line-height:2;
+      margin-bottom:12px;
+    }
+    .review-option{
+      padding:10px;
+      border:1px solid #e5eaf2;
+      border-radius:9px;
+      margin:7px 0;
+      font-size:13px;
+      line-height:2;
+    }
+    .review-option.correct{
+      background:#ecfdf5;
+      border-color:#86d6aa;
+      color:#087443;
+    }
+    .review-option.selected-wrong{
+      background:#fff1f2;
+      border-color:#fda4af;
+      color:#be123c;
+    }
+    .review-images img{
+      display:block;
+      max-width:100%;
+      height:auto;
+      margin:10px auto;
+      border-radius:9px;
+    }
+    .review-result{
+      font-size:12px;
+      font-weight:800;
+      margin-top:10px;
+    }
+    .review-actions{
+      display:flex;
+      gap:10px;
+      margin:16px 0;
+    }
+    @media print{
+      body *{visibility:hidden!important}
+      #reviewPanel,#reviewPanel *{visibility:visible!important}
+      #reviewPanel{
+        display:block!important;
+        position:absolute;
+        top:0;
+        right:0;
+        width:100%;
+        padding:15px;
+        background:#fff;
+      }
+      .no-print{display:none!important}
+      .review-question{break-inside:avoid}
+    }
   </style>
 </head>
 <body>
@@ -155,7 +235,7 @@
         <div class="info"><span>پایه تحصیلی</span><strong id="dashGrade">—</strong></div>
       </div>
       <div class="history">
-       <h2 class="section-title">سوابق آزمون‌ها</h2>
+       <h2 class="section-title" id="historyTitle">سوابق آزمون‌ها</h2>
 <p id="historyLoading">در حال دریافت سوابق آزمون‌ها...</p>
 <div id="historyList" class="history-list"></div>
         <div id="reviewPanel" class="hidden"></div>
