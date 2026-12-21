@@ -2476,6 +2476,9 @@ if (!selectedSlot) {
 
         const now = new Date();
         const nowIso = now.toISOString();
+        const paymentExpiresAt = new Date(
+  now.getTime() + 5 * 60 * 1000
+).toISOString();
 
         const booking = await env.DB.prepare(`
           SELECT
@@ -2584,21 +2587,23 @@ if (!selectedSlot) {
         const authority = String(paymentResponse.authority).trim();
 
         const update = await env.DB.prepare(`
-          UPDATE student_bookings
-          SET payment_authority = ?,
-              updated_at = ?
-          WHERE id = ?
-            AND student_id = ?
-            AND status = 'pending_payment'
-            AND payment_status = 'unpaid'
-            AND expires_at > ?
-        `).bind(
-          authority,
-          nowIso,
-          bookingId,
-          student.student_id,
-          nowIso
-        ).run();
+  UPDATE student_bookings
+  SET payment_authority = ?,
+      expires_at = ?,
+      updated_at = ?
+  WHERE id = ?
+    AND student_id = ?
+    AND status = 'pending_payment'
+    AND payment_status = 'unpaid'
+    AND expires_at > ?
+`).bind(
+  authority,
+  paymentExpiresAt,
+  nowIso,
+  bookingId,
+  student.student_id,
+  nowIso
+).run();
 
         if (Number(update?.meta?.changes || 0) !== 1) {
           return json({
