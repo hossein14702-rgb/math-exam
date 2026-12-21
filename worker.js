@@ -10,7 +10,39 @@ export default {
         headers: cors,
       });
     }
- 
+ if (
+  request.method === "GET" &&
+  url.pathname === "/api/diagnostics/ippanel-connectivity"
+) {
+  const startedAt = Date.now();
+
+  try {
+    const response = await fetch("https://edge.ippanel.com/v1", {
+      method: "GET",
+      headers: {
+        "Accept": "application/json"
+      }
+    });
+
+    return json({
+      ok: true,
+      test: "IPPanel connectivity",
+      status: response.status,
+      durationMs: Date.now() - startedAt,
+      server: response.headers.get("server") || "unknown",
+      cfRay: response.headers.get("cf-ray") || "unknown",
+      contentType: response.headers.get("content-type") || "unknown"
+    }, 200, cors);
+
+  } catch (error) {
+    return json({
+      ok: false,
+      test: "IPPanel connectivity",
+      durationMs: Date.now() - startedAt,
+      error: String(error?.message || "Connection failed")
+    }, 502, cors);
+  }
+}
     try {
  
  
