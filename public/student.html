@@ -596,6 +596,115 @@ async function loadTopicAnalysis(){
     loading.textContent=error.message||"دریافت تحلیل مباحث ناموفق بود.";
   }
 }
+    
+async function loadOnsiteTeachers(){
+  const message = byId("onsiteBookingMessage");
+  const list = byId("onsiteTeacherList");
+  const classes = byId("onsiteClassList");
+  const details = byId("onsiteBookingDetails");
+
+  message.textContent = "در حال دریافت فهرست معلمان...";
+  list.innerHTML = "";
+  classes.innerHTML = "";
+  details.innerHTML = "";
+
+  try {
+    const data = await api("/api/public/teachers");
+    const teachers = Array.isArray(data.teachers) ? data.teachers : [];
+
+    if (!teachers.length) {
+      message.textContent = "در حال حاضر معلم تأییدشده‌ای برای نمایش وجود ندارد.";
+      return;
+    }
+
+    message.textContent = "برای مشاهده کلاس‌های حضوری، معلم موردنظر را انتخاب کنید.";
+
+    list.innerHTML = teachers.map(teacher => {
+      const photo = teacher.hasPhoto && teacher.photoUrl
+        ? `<img src="${escapeHTML(teacher.photoUrl)}" alt="عکس معلم"
+             style="width:76px;height:76px;object-fit:cover;border-radius:50%">`
+        : `<div style="width:76px;height:76px;border-radius:50%;background:#edf2fa;display:grid;place-items:center;font-size:30px">👨‍🏫</div>`;
+
+      const rating = teacher.averageRating == null
+        ? "هنوز امتیازی ثبت نشده"
+        : `${Number(teacher.averageRating).toFixed(1)} از ۵ ⭐ (${Number(teacher.ratingCount || 0)} امتیاز)`;
+
+      return `
+        <article class="exam-item">
+          <div style="display:flex;align-items:center;gap:12px">
+            ${photo}
+            <div style="flex:1;min-width:0">
+              <div class="exam-title">${escapeHTML(teacher.fullName || "معلم")}</div>
+              <div class="exam-date">مدرک تحصیلی: ${escapeHTML(teacher.educationDegree || "ثبت نشده")}</div>
+            </div>
+          </div>
+          <p>سابقه تحصیلی: ${escapeHTML(teacher.educationHistory || "ثبت نشده")}</p>
+          <p>امتیاز دانش‌آموزان: ${escapeHTML(rating)}</p>
+          <button class="btn" type="button"
+            style="margin-top:10px"
+            data-onsite-teacher="${escapeHTML(teacher.teacherId)}"
+            onclick="showOnsiteTeacherClasses(this.dataset.onsiteTeacher)">
+            مشاهده کلاس‌های حضوری
+          </button>
+        </article>`;
+    }).join("");
+
+  } catch (error) {
+    message.textContent = error.message || "دریافت فهرست معلمان ناموفق بود.";
+  }
+}
+
+async function showOnsiteTeacherClasses(teacherId){
+  const message = byId("onsiteBookingMessage");
+  const list = byId("onsiteClassList");
+  const details = byId("onsiteBookingDetails");
+
+  list.innerHTML = "";
+  details.innerHTML = "";
+  message.textContent = "در حال دریافت کلاس‌های معلم...";
+
+  try {
+    const data = await api(
+      "/api/public/teachers/classes?teacherId=" + encodeURIComponent(teacherId)
+    );
+
+    const classes = Array.isArray(data.classes) ? data.classes : [];
+
+    if (!classes.length) {
+      message.textContent = "این معلم در حال حاضر کلاس حضوری فعالی ندارد.";
+      return;
+    }
+
+    message.textContent = "کلاس‌های حضوری فعال این معلم:";
+
+    list.innerHTML = classes.map(item => `
+      <article class="exam-item">
+        <div class="exam-title">${escapeHTML(item.title)}</div>
+        <p>توضیحات: ${escapeHTML(item.description || "توضیحی ثبت نشده")}</p>
+        <p>محل برگزاری: ${escapeHTML(item.location || "ثبت نشده")}</p>
+        <div class="exam-stats">
+          <div class="exam-stat">
+            <span>۱ نفر</span>
+            <strong>${Number(item.priceOne).toLocaleString("fa-IR")} تومان</strong>
+          </div>
+          <div class="exam-stat">
+            <span>۲ نفر</span>
+            <strong>${Number(item.priceTwo).toLocaleString("fa-IR")} تومان</strong>
+          </div>
+          <div class="exam-stat">
+            <span>۳ نفر</span>
+            <strong>${Number(item.priceThree).toLocaleString("fa-IR")} تومان</strong>
+          </div>
+        </div>
+        <p>مدت کلاس: ۶۰ دقیقه</p>
+      </article>
+    `).join("");
+
+  } catch (error) {
+    message.textContent = error.message || "دریافت کلاس‌ها ناموفق بود.";
+  }
+}
+
 async function loadExamHistory(){
   const loading=byId("historyLoading");
   const list=byId("historyList");
