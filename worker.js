@@ -969,6 +969,132 @@ const upload = await fetch(
         });
       }
 
+      
+      // =========================================================
+      // STUDENT EXAM HISTORY: سوابق آزمون‌های دانش‌آموز
+      // =========================================================
+      if (
+        request.method === "GET" &&
+        url.pathname === "/api/student/exam-history"
+      ) {
+        const student = await getValidStudentSession(request,env);
+
+        if (!student) {
+          return json({
+            ok:false,
+            error:"برای مشاهده سوابق آزمون ابتدا وارد شوید."
+          },401,cors);
+        }
+
+        const result = await env.DB.prepare(`
+          SELECT
+            o.id AS order_id,
+            o.exam_id,
+            o.amount,
+            o.status AS payment_status,
+            o.created_at,
+            o.paid_at,
+            e.title AS exam_title,
+
+            a.id AS attempt_id,
+            a.started_at,
+            a.finished_at,
+
+            (
+              SELECT COUNT(*)
+              FROM attempt_questions aq
+              WHERE aq.attempt_id = a.id
+                AND aq.is_correct = 1
+            ) AS correct_count,
+
+            (
+              SELECT COUNT(*)
+              FROM attempt_questions aq
+              WHERE aq.attempt_id = a.id
+                AND aq.is_correct = 0
+            ) AS wrong_count,
+
+            (
+              SELECT COUNT(*)
+              FROM attempt_questions aq
+              WHERE aq.attempt_id = a.id
+                AND aq.selected_index IS NULL
+            ) AS empty_count
+
+          FROM orders o
+
+          JOIN exams e
+            ON e.id = o.exam_id
+
+          LEFT JOIN attempts a
+            ON a.id = (
+              SELECT a2.id
+              FROM attempts a2
+              WHERE a2.order_id = o.id
+              ORDER BY a2.started_at DESC
+              LIMIT 1
+            )
+
+          WHERE o.phone = ?
+
+          ORDER BY o.created_at DESC
+          LIMIT 100
+        `).bind(student.phone).all();
+
+        const exams = (result.results || []).map(row => {
+          const correct = Number(row.correct_count || 0);
+          const wrong = Number(row.wrong_count || 0);
+          const empty = Number(row.empty_count || 0);
+          const total = correct + wrong + empty;
+
+          let status;
+
+          if (
+            row.payment_status !== "paid" &&
+            row.payment_status !== "free"
+          ) {
+            status = "unpaid";
+          } else if (!row.attempt_id) {
+            status = "paid_not_started";
+          } else if (!row.finished_at) {
+            status = "in_progress";
+          } else {
+            status = "finished";
+          }
+
+          return {
+            orderId:row.order_id,
+            examId:row.exam_id,
+            title:row.exam_title || "آزمون",
+            amount:Number(row.amount || 0),
+            paymentStatus:row.payment_status,
+            status,
+            createdAt:row.created_at,
+            paidAt:row.paid_at || null,
+            attemptId:row.attempt_id || null,
+            startedAt:row.started_at || null,
+            finishedAt:row.finished_at || null,
+            score:total > 0 ? calculateScore20(correct,total) : null,
+            correct,
+            wrong,
+            empty,
+            total
+          };
+        });
+
+        return new Response(JSON.stringify({
+          ok:true,
+          exams
+        }),{
+          status:200,
+          headers:{
+            "Content-Type":"application/json; charset=UTF-8",
+            ...cors,
+            "Cache-Control":"no-store"
+          }
+        });
+      }
+
       if (request.method === "POST" && url.pathname === "/api/student/logout") {
         const token = getCookie(request,"student_session");
 
