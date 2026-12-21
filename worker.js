@@ -2028,7 +2028,7 @@ const result = Number(snapshotCheck?.total || 0) > 0
         if (
           !classId ||
           !validDate ||
-          !/^([01]\d|2[0-3]):00$/.test(startTime) ||
+          !/^([01]\d|2[0-3]):[0-5]\d$/.test(startTime) ||
           participants.length < 1 ||
           participants.length > 3
         ) {
@@ -2059,6 +2059,12 @@ const result = Number(snapshotCheck?.total || 0) > 0
           }
 
           normalizedParticipants.push({ fullName, phone });
+        }
+        if (!normalizedParticipants.some(p => p.phone === student.phone)) {
+  return json({
+    ok: false,
+    error: "دانش‌آموز پرداخت‌کننده باید در فهرست شرکت‌کنندگان هم ثبت شده باشد."
+  }, 400, cors);
         }
 
         const classInfo = await env.DB.prepare(`
@@ -2216,43 +2222,82 @@ const result = Number(snapshotCheck?.total || 0) > 0
 
         const exceptions = exceptionResult.results || [];
 
-        let allowed =
-          !!weekly &&
-          Number(weekly.enabled) === 1 &&
-          startTime >= weekly.start_time &&
-          endTime <= weekly.end_time;
+let slots = [];
 
-        for (const ex of exceptions) {
-          if (
-            ex.type === "open" &&
-            ex.start_time &&
-            ex.end_time &&
-            startTime >= ex.start_time &&
-            endTime <= ex.end_time
-          ) {
-            allowed = true;
-          }
-        }
+const addSlots = (start, end) => {
+  if (!start || !end) return;
 
-        for (const ex of exceptions) {
-          if (ex.type !== "closed") continue;
+  const [sh, sm] = start.split(":").map(Number);
+  const [eh, em] = end.split(":").map(Number);
 
-          if (!ex.start_time || !ex.end_time) {
-            allowed = false;
-            continue;
-          }
+  let current = sh * 60 + sm;
+  const finish = eh * 60 + em;
 
-          if (startTime < ex.end_time && endTime > ex.start_time) {
-            allowed = false;
-          }
-        }
+  while (current + 60 <= finish) {
+    const slotStart =
+      `${String(Math.floor(current / 60)).padStart(2, "0")}:${String(current % 60).padStart(2, "0")}`;
 
-        if (!allowed) {
-          return json({
-            ok: false,
-            error: "این ساعت در برنامه کاری معلم قرار ندارد."
-          }, 409, cors);
-        }
+    const slotEnd =
+      `${String(Math.floor((current + 60) / 60)).padStart(2, "0")}:${String((current + 60) % 60).padStart(2, "0")}`;
+
+    if (!slots.some(x => x.startTime === slotStart)) {
+      slots.push({
+        startTime: slotStart,
+        endTime: slotEnd
+      });
+    }
+
+    current += 60;
+  }
+};
+
+if (weekly && Number(weekly.enabled) === 1) {
+  addSlots(weekly.start_time, weekly.end_time);
+}
+
+for (const ex of exceptions) {
+  if (ex.type === "open") {
+    addSlots(ex.start_time, ex.end_time);
+  }
+}
+
+for (const ex of exceptions) {
+  if (ex.type !== "closed") continue;
+
+  if (!ex.start_time || !ex.end_time) {
+    slots = [];
+    continue;
+  }
+
+  const a =
+    Number(ex.start_time.slice(0, 2)) * 60 +
+    Number(ex.start_time.slice(3, 5));
+
+  const b =
+    Number(ex.end_time.slice(0, 2)) * 60 +
+    Number(ex.end_time.slice(3, 5));
+
+  slots = slots.filter(slot => {
+    const start =
+      Number(slot.startTime.slice(0, 2)) * 60 +
+      Number(slot.startTime.slice(3, 5));
+
+    return !(start < b && start + 60 > a);
+  });
+}
+
+const selectedSlot = slots.find(
+  slot =>
+    slot.startTime === startTime &&
+    slot.endTime === endTime
+);
+
+if (!selectedSlot) {
+  return json({
+    ok: false,
+    error: "این ساعت یکی از نوبت‌های قابل رزرو معلم نیست."
+  }, 409, cors);
+}
 
         const bookingId = crypto.randomUUID();
 
