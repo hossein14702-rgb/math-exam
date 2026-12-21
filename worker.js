@@ -9137,6 +9137,9 @@ return {
   const sheet = questions.map(row => {
     let result = "empty";
 
+  const sheet = questions.map(row => {
+    let result = "empty";
+
     if (
       row.selected_index !== null &&
       row.selected_index !== undefined
@@ -9188,7 +9191,6 @@ return {
       durationSeconds: Number(row.duration_seconds_snapshot || 30),
     };
   });
- 
   const total =
     questions.length;
  
