@@ -1165,7 +1165,15 @@ const upload = await fetch(
           },409,cors);
         }
 
-        const result = await buildResult(env,attemptId);
+        const snapshotCheck = await env.DB.prepare(`
+  SELECT COUNT(*) AS total
+  FROM attempt_questions
+  WHERE attempt_id = ?
+`).bind(attemptId).first();
+
+const result = Number(snapshotCheck?.total || 0) > 0
+  ? await buildResult(env,attemptId)
+  : await buildLegacyResult(env,attemptId);
 
         return json({
           ...result,
