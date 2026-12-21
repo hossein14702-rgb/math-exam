@@ -10,39 +10,60 @@ export default {
         headers: cors,
       });
     }
- if (
+ 
+if (
   request.method === "GET" &&
   url.pathname === "/api/diagnostics/ippanel-connectivity"
 ) {
   const startedAt = Date.now();
+  const testedAt = new Date().toISOString();
 
   try {
-    const response = await fetch("https://edge.ippanel.com/v1", {
-      method: "GET",
-      headers: {
-        "Accept": "application/json"
+    const response = await fetch(
+      "https://edge.ippanel.com/v1/api/send",
+      {
+        method: "POST",
+        headers: {
+          "Accept": "application/json",
+          "Content-Type": "application/json"
+        },
+        body: JSON.stringify({})
       }
-    });
+    );
+
+    const responseBody = await response.text();
 
     return json({
       ok: true,
-      test: "IPPanel connectivity",
+      test: "IPPanel API endpoint connectivity",
+      testedAt,
+      method: "POST",
+      host: "edge.ippanel.com",
+      userAgent: "Worker default",
+      sentHeaders: {
+        "Accept": "application/json",
+        "Content-Type": "application/json"
+      },
+      authorization: "Not sent",
       status: response.status,
       durationMs: Date.now() - startedAt,
       server: response.headers.get("server") || "unknown",
       cfRay: response.headers.get("cf-ray") || "unknown",
-      contentType: response.headers.get("content-type") || "unknown"
+      date: response.headers.get("date") || "unknown",
+      contentType: response.headers.get("content-type") || "unknown",
+      responseBody: responseBody.slice(0, 1000)
     }, 200, cors);
 
   } catch (error) {
     return json({
       ok: false,
-      test: "IPPanel connectivity",
+      testedAt,
       durationMs: Date.now() - startedAt,
       error: String(error?.message || "Connection failed")
     }, 502, cors);
   }
 }
+
     try {
  
  
