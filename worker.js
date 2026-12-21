@@ -6188,7 +6188,30 @@ const result = Number(snapshotCheck?.total || 0) > 0
             cors
           );
         }
- 
+         // دریافت نام مبحث سؤال‌ها برای ذخیره در سابقه آزمون
+        const foldersResult = await env.DB
+          .prepare(`
+            SELECT id, name
+            FROM question_folders
+            WHERE exam_id = ?
+          `)
+          .bind(order.exam_id)
+          .all();
+
+        const folderNames = new Map(
+          (foldersResult.results || []).map(folder => [
+            String(folder.id),
+            folder.name
+          ])
+        );
+
+        for (const question of questions) {
+          question.folder_name =
+            question.folder_id === null ||
+            question.folder_id === undefined
+              ? null
+              : folderNames.get(String(question.folder_id)) || null;
+        }
         const attemptId =
           crypto.randomUUID();
  
