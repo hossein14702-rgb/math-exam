@@ -346,7 +346,17 @@ async function loadExamHistory(){
             <div class="exam-stat"><span>نزده</span><strong>${Number(exam.empty||0).toLocaleString("fa-IR")}</strong></div>
           </div>`;
       }
+      let reviewButton="";
 
+      if(exam.status==="finished" && exam.attemptId){
+        reviewButton=`
+          <button
+            class="btn small-btn"
+            type="button"
+            onclick="loadExamReview('${escapeHTML(exam.attemptId)}')">
+            مشاهده پاسخنامه
+          </button>`;
+      }
       return `
         <article class="exam-item">
           <div class="exam-head">
@@ -358,6 +368,7 @@ async function loadExamHistory(){
           </div>
           <div class="exam-date">مبلغ آزمون: ${amount} تومان</div>
           ${stats}
+          ${reviewButton}
         </article>`;
     }).join("");
 
