@@ -50,6 +50,18 @@
     .info strong{display:block;font-size:13px;color:#243f69;overflow-wrap:anywhere}
     .history{margin-top:20px;padding:16px;border:1px dashed #cbd8ea;border-radius:13px;background:#fbfdff}
     .history p{margin:7px 0 0;font-size:12px;color:#718096;line-height:2}
+    .history-list{display:grid;gap:12px;margin-top:14px}
+.exam-item{padding:14px;border:1px solid #e1e9f5;border-radius:12px;background:#fff}
+.exam-head{display:flex;justify-content:space-between;align-items:flex-start;gap:10px}
+.exam-title{font-size:14px;font-weight:800;color:#1e3a70;line-height:1.9}
+.exam-date{font-size:11px;color:#8492a6;margin-top:4px}
+.exam-badge{font-size:10px;padding:5px 9px;border-radius:20px;white-space:nowrap;background:#eaf1ff;color:#2454a6}
+.exam-stats{display:grid;grid-template-columns:repeat(4,1fr);gap:7px;margin-top:13px}
+.exam-stat{padding:8px 4px;text-align:center;border-radius:9px;background:#f5f8fd}
+.exam-stat span{display:block;font-size:10px;color:#7b8ba3}
+.exam-stat strong{display:block;font-size:13px;color:#243f69;margin-top:5px}
+.exam-empty{font-size:12px;color:#718096;line-height:2;padding:10px 0}
+@media(max-width:400px){.exam-stats{grid-template-columns:repeat(2,1fr)}}
     .actions{display:flex;gap:10px;margin-top:18px}
     .actions .btn{margin:0}
     .foot{text-align:center;color:#8a98ad;font-size:11px;margin-top:18px}
