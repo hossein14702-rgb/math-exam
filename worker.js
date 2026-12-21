@@ -6283,6 +6283,8 @@ const result = Number(snapshotCheck?.total || 0) > 0
                 q.correct_index,
                 q.duration_seconds,
                 JSON.stringify(q.images || []),
+                q.folder_id,
+                q.folder_name,
                 i === 0
                   ? startedAt
                   : null
