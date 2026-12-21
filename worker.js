@@ -1559,6 +1559,77 @@ const result = Number(snapshotCheck?.total || 0) > 0
           "Cache-Control": "no-store"
         });
       }
+      
+
+      // =========================================================
+      // دریافت عمومی عکس تأییدشده معلم
+      // =========================================================
+      if (
+        request.method === "GET" &&
+        url.pathname === "/api/public/teachers/photo"
+      ) {
+        const teacherId = String(
+          url.searchParams.get("teacherId") || ""
+        ).trim();
+
+        if (!teacherId) {
+          return json({ ok: false, error: "شناسه معلم معتبر نیست." }, 400, cors);
+        }
+
+        const doc = await env.DB.prepare(`
+          SELECT d.file_key, d.mime_type
+          FROM platform_teachers t
+          JOIN teacher_documents d ON d.teacher_id = t.id
+          WHERE t.id = ?
+            AND t.status = 'active'
+            AND t.application_status = 'approved'
+            AND d.document_type = 'profile_photo'
+            AND d.verification_status = 'approved'
+          ORDER BY d.uploaded_at DESC
+          LIMIT 1
+        `).bind(teacherId).first();
+
+        if (!doc) {
+          return json({ ok: false, error: "عکس تأییدشده‌ای برای این معلم پیدا نشد." }, 404, cors);
+        }
+
+        const allowedImageTypes = new Set([
+          "image/jpeg",
+          "image/png"
+        ]);
+
+        if (!allowedImageTypes.has(String(doc.mime_type || "").toLowerCase())) {
+          return json({ ok: false, error: "نوع تصویر مجاز نیست." }, 415, cors);
+        }
+
+        if (!env.TEACHER_DOCS_BASE_URL || !env.TEACHER_DOCS_SECRET) {
+          return json({ ok: false, error: "سرویس امن مدارک تنظیم نشده است." }, 503, cors);
+        }
+
+        const photoResponse = await fetch(
+          String(env.TEACHER_DOCS_BASE_URL).replace(/\/+$/, "") +
+          "/file/" + encodeURIComponent(doc.file_key),
+          {
+            headers: {
+              Authorization: "Bearer " + String(env.TEACHER_DOCS_SECRET)
+            }
+          }
+        );
+
+        if (!photoResponse.ok) {
+          return json({ ok: false, error: "دریافت تصویر ناموفق بود." }, 502, cors);
+        }
+
+        const headers = new Headers(cors);
+        headers.set("Content-Type", doc.mime_type);
+        headers.set("Cache-Control", "no-store");
+        headers.set("X-Content-Type-Options", "nosniff");
+
+        return new Response(await photoResponse.arrayBuffer(), {
+          status: 200,
+          headers
+        });
+      }
 
       // =========================================================
       // محافظت تمام مسیرهای /api/teacher/*
