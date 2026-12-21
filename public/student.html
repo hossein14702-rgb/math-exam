@@ -512,7 +512,77 @@ function renderStudentOverview(exams){
 }
  
 
+async function loadTopicAnalysis(){
+  const loading=byId("topicAnalysisLoading");
+  const list=byId("topicAnalysisList");
 
+  loading.textContent="در حال تحلیل عملکرد شما در مباحث مختلف...";
+  list.innerHTML="";
+
+  try{
+    const data=await api("/api/student/topic-analysis");
+    const topics=Array.isArray(data.topics)?data.topics:[];
+
+    if(!topics.length){
+      loading.textContent="هنوز داده کافی برای تحلیل مباحث ثبت نشده است.";
+      return;
+    }
+
+    loading.textContent="";
+
+    const levelLabels={
+      "قوت":"نقطه قوت",
+      "ضعف":"نیازمند تمرین",
+      "متوسط":"عملکرد متوسط",
+      "داده ناکافی":"داده ناکافی"
+    };
+
+    list.innerHTML=topics.map(topic=>{
+      const name=escapeHTML(topic.topic||"بدون مبحث مشخص");
+      const level=topic.level||"داده ناکافی";
+      const accuracy=Math.max(0,Math.min(100,Number(topic.accuracy)||0));
+
+      return `
+        <div class="exam-item">
+          <div class="exam-head">
+            <strong class="exam-title">${name}</strong>
+            <span class="exam-badge">${escapeHTML(levelLabels[level]||level)}</span>
+          </div>
+
+          <div class="exam-stats">
+            <div class="exam-stat">
+              <span>درصد پاسخ صحیح</span>
+              <strong>${accuracy.toLocaleString("fa-IR")}٪</strong>
+            </div>
+            <div class="exam-stat">
+              <span>کل سؤال‌ها</span>
+              <strong>${Number(topic.total||0).toLocaleString("fa-IR")}</strong>
+            </div>
+            <div class="exam-stat">
+              <span>صحیح</span>
+              <strong>${Number(topic.correct||0).toLocaleString("fa-IR")}</strong>
+            </div>
+            <div class="exam-stat">
+              <span>غلط</span>
+              <strong>${Number(topic.wrong||0).toLocaleString("fa-IR")}</strong>
+            </div>
+            <div class="exam-stat">
+              <span>نزده</span>
+              <strong>${Number(topic.empty||0).toLocaleString("fa-IR")}</strong>
+            </div>
+          </div>
+
+          <div style="height:8px;background:#e5e7eb;border-radius:20px;overflow:hidden;margin-top:12px">
+            <div style="height:100%;width:${accuracy}%;background:#16a34a;border-radius:20px"></div>
+          </div>
+        </div>
+      `;
+    }).join("");
+
+  }catch(error){
+    loading.textContent=error.message||"دریافت تحلیل مباحث ناموفق بود.";
+  }
+}
 async function loadExamHistory(){
   const loading=byId("historyLoading");
   const list=byId("historyList");
