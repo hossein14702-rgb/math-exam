@@ -1722,6 +1722,272 @@ const result = Number(snapshotCheck?.total || 0) > 0
           "Cache-Control": "no-store"
         });
       }
+      
+      // =========================================================
+      // دریافت ساعت‌های آزاد و رزروشده برای تقویم دانش‌آموز
+      // تاریخ ورودی میلادی استاندارد است؛ نمایش تاریخ در سایت شمسی است.
+      // =========================================================
+      if (
+        request.method === "GET" &&
+        url.pathname === "/api/public/teachers/availability"
+      ) {
+        const student = await getValidStudentSession(request, env);
+
+        if (!student) {
+          return json({
+            ok: false,
+            error: "برای مشاهده زمان‌های رزرو ابتدا وارد حساب دانش‌آموزی شوید."
+          }, 401, cors);
+        }
+
+        const teacherId = String(url.searchParams.get("teacherId") || "").trim();
+        const classId = String(url.searchParams.get("classId") || "").trim();
+        const date = String(url.searchParams.get("date") || "").trim();
+
+        const validDate = /^20\d{2}-\d{2}-\d{2}$/.test(date) &&
+          !Number.isNaN(Date.parse(date + "T00:00:00Z")) &&
+          new Date(date + "T00:00:00Z").toISOString().slice(0, 10) === date;
+
+        if (!teacherId || !classId || !validDate) {
+          return json({
+            ok: false,
+            error: "شناسه معلم، کلاس یا تاریخ معتبر نیست."
+          }, 400, cors);
+        }
+
+        const classInfo = await env.DB.prepare(`
+          SELECT c.id, c.teacher_id, c.mode, c.duration_minutes
+          FROM teacher_classes c
+          JOIN platform_teachers t ON t.id = c.teacher_id
+          WHERE c.id = ?
+            AND c.teacher_id = ?
+            AND c.mode = 'onsite'
+            AND c.active = 1
+            AND t.status = 'active'
+            AND t.application_status = 'approved'
+          LIMIT 1
+        `).bind(classId, teacherId).first();
+
+        if (!classInfo) {
+          return json({
+            ok: false,
+            error: "کلاس حضوری فعال برای این معلم پیدا نشد."
+          }, 404, cors);
+        }
+
+        const now = new Date();
+        const nowIso = now.toISOString();
+
+        const tehranDate = new Intl.DateTimeFormat("en-CA", {
+          timeZone: "Asia/Tehran",
+          year: "numeric",
+          month: "2-digit",
+          day: "2-digit"
+        }).format(now);
+
+        if (date <= tehranDate) {
+          return json({
+            ok: true,
+            date,
+            timezone: "Asia/Tehran",
+            weekday: new Date(date + "T12:00:00Z").getUTCDay(),
+            slots: [],
+            message: "رزرو برای امروز یا تاریخ گذشته امکان‌پذیر نیست."
+          }, 200, {
+            ...cors,
+            "Cache-Control": "no-store"
+          });
+        }
+
+        // تبدیل ساعت محلی تهران به زمان واقعی UTC
+        const tehranLocalToUtc = (dateText, timeText) => {
+          const [y, m, d] = dateText.split("-").map(Number);
+          const [h, min] = timeText.split(":").map(Number);
+
+          const targetUtc = Date.UTC(y, m - 1, d, h, min);
+          let guess = targetUtc;
+
+          const formatter = new Intl.DateTimeFormat("en-GB", {
+            timeZone: "Asia/Tehran",
+            year: "numeric",
+            month: "2-digit",
+            day: "2-digit",
+            hour: "2-digit",
+            minute: "2-digit",
+            hourCycle: "h23"
+          });
+
+          for (let i = 0; i < 3; i++) {
+            const parts = formatter.formatToParts(new Date(guess));
+            const get = type => Number(parts.find(p => p.type === type).value);
+
+            const representedUtc = Date.UTC(
+              get("year"),
+              get("month") - 1,
+              get("day"),
+              get("hour"),
+              get("minute")
+            );
+
+            guess = targetUtc - (representedUtc - guess);
+          }
+
+          return guess;
+        };
+
+        const weekday = new Date(date + "T12:00:00Z").getUTCDay();
+
+        const [weeklyResult, exceptionResult] = await Promise.all([
+          env.DB.prepare(`
+            SELECT enabled, start_time, end_time
+            FROM teacher_weekly_availability
+            WHERE teacher_id = ? AND weekday = ?
+            LIMIT 1
+          `).bind(teacherId, weekday).first(),
+
+          env.DB.prepare(`
+            SELECT type, start_time, end_time
+            FROM teacher_availability_exceptions
+            WHERE teacher_id = ? AND exception_date = ?
+            ORDER BY created_at ASC
+          `).bind(teacherId, date).all()
+        ]);
+
+        let slots = [];
+
+        const addSlots = (startTime, endTime) => {
+          if (!startTime || !endTime) return;
+
+          const [sh, sm] = startTime.split(":").map(Number);
+          const [eh, em] = endTime.split(":").map(Number);
+
+          let current = sh * 60 + sm;
+          const end = eh * 60 + em;
+
+          while (current + 60 <= end) {
+            const start = `${String(Math.floor(current / 60)).padStart(2, "0")}:${String(current % 60).padStart(2, "0")}`;
+            const finish = `${String(Math.floor((current + 60) / 60)).padStart(2, "0")}:${String((current + 60) % 60).padStart(2, "0")}`;
+
+            if (!slots.some(x => x.startTime === start)) {
+              slots.push({
+                startTime: start,
+                endTime: finish
+              });
+            }
+
+            current += 60;
+          }
+        };
+
+        if (weeklyResult && Number(weeklyResult.enabled) === 1) {
+          addSlots(weeklyResult.start_time, weeklyResult.end_time);
+        }
+
+        const exceptions = exceptionResult.results || [];
+
+        // ابتدا ساعت‌های اضافه اعمال می‌شوند.
+        for (const ex of exceptions) {
+          if (ex.type === "open") {
+            addSlots(ex.start_time, ex.end_time);
+          }
+        }
+
+        // سپس تعطیلی‌ها، حتی در صورت هم‌پوشانی، اعمال می‌شوند.
+        for (const ex of exceptions) {
+          if (ex.type !== "closed") continue;
+
+          if (!ex.start_time || !ex.end_time) {
+            slots = [];
+            continue;
+          }
+
+          const a = Number(ex.start_time.slice(0, 2)) * 60 +
+            Number(ex.start_time.slice(3, 5));
+          const b = Number(ex.end_time.slice(0, 2)) * 60 +
+            Number(ex.end_time.slice(3, 5));
+
+          slots = slots.filter(slot => {
+            const start = Number(slot.startTime.slice(0, 2)) * 60 +
+              Number(slot.startTime.slice(3, 5));
+            return !(start < b && start + 60 > a);
+          });
+        }
+
+        // آزادسازی رزروهای پرداخت‌نشده منقضی‌شده
+        await env.DB.prepare(`
+          UPDATE student_bookings
+          SET status = 'expired',
+              updated_at = ?
+          WHERE teacher_id = ?
+            AND status = 'pending_payment'
+            AND payment_status = 'unpaid'
+            AND expires_at IS NOT NULL
+            AND expires_at <= ?
+        `).bind(nowIso, teacherId, nowIso).run();
+
+        // رزرو آنلاین و حضوری هر دو در این بررسی مشترک هستند.
+        const bookingResult = await env.DB.prepare(`
+          SELECT start_time, end_time
+          FROM student_bookings
+          WHERE teacher_id = ?
+            AND booking_date = ?
+            AND status IN ('pending_payment', 'confirmed')
+        `).bind(teacherId, date).all();
+
+        const bookings = bookingResult.results || [];
+        const minimumStart = Date.now() + 24 * 60 * 60 * 1000;
+
+        const finalSlots = slots
+          .sort((a, b) => a.startTime.localeCompare(b.startTime))
+          .map(slot => {
+            const startMinutes =
+              Number(slot.startTime.slice(0, 2)) * 60 +
+              Number(slot.startTime.slice(3, 5));
+
+            const endMinutes = startMinutes + 60;
+
+            const occupied = bookings.some(booking => {
+              const bookedStart =
+                Number(booking.start_time.slice(0, 2)) * 60 +
+                Number(booking.start_time.slice(3, 5));
+
+              const bookedEnd =
+                Number(booking.end_time.slice(0, 2)) * 60 +
+                Number(booking.end_time.slice(3, 5));
+
+              return startMinutes < bookedEnd && endMinutes > bookedStart;
+            });
+
+            const startTimestamp = tehranLocalToUtc(date, slot.startTime);
+            const allowedByTime = startTimestamp >= minimumStart;
+
+            return {
+              startTime: slot.startTime,
+              endTime: slot.endTime,
+              available: !occupied && allowedByTime,
+              reason: occupied
+                ? "رزروشده"
+                : !allowedByTime
+                  ? "کمتر از ۲۴ ساعت تا شروع کلاس"
+                  : null
+            };
+          });
+
+        return json({
+          ok: true,
+          teacherId,
+          classId,
+          date,
+          weekday,
+          timezone: "Asia/Tehran",
+          durationMinutes: 60,
+          slots: finalSlots
+        }, 200, {
+          ...cors,
+          "Cache-Control": "no-store"
+        });
+      }
+
       // =========================================================
       // محافظت تمام مسیرهای /api/teacher/*
       // =========================================================
