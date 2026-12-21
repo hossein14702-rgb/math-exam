@@ -395,6 +395,111 @@ function formatExamDate(value){
   if(Number.isNaN(date.getTime()))return "نامشخص";
   return date.toLocaleDateString("fa-IR");
 }
+   
+function renderStudentOverview(exams){
+  const overview=byId("studentOverview");
+  const trend=byId("studentScoreTrend");
+
+  const finished=exams.filter(exam=>
+    exam.status==="finished" &&
+    exam.score!==null &&
+    Number.isFinite(Number(exam.score))
+  );
+
+  const scores=finished.map(exam=>Number(exam.score));
+  const average=scores.length
+    ? scores.reduce((sum,value)=>sum+value,0)/scores.length
+    : null;
+
+  const best=scores.length ? Math.max(...scores) : null;
+
+  overview.innerHTML=`
+    <div class="exam-stat">
+      <span>کل آزمون‌ها</span>
+      <strong>${exams.length.toLocaleString("fa-IR")}</strong>
+    </div>
+    <div class="exam-stat">
+      <span>پایان‌یافته</span>
+      <strong>${finished.length.toLocaleString("fa-IR")}</strong>
+    </div>
+    <div class="exam-stat">
+      <span>میانگین نمرات</span>
+      <strong>${average===null?"—":average.toFixed(2).replace(".", "٫")}</strong>
+    </div>
+    <div class="exam-stat">
+      <span>بهترین نمره</span>
+      <strong>${best===null?"—":best.toFixed(2).replace(".", "٫")}</strong>
+    </div>
+  `;
+
+  if(!finished.length){
+    trend.innerHTML='<p class="exam-empty">پس از پایان اولین آزمون، روند نمرات اینجا نمایش داده می‌شود.</p>';
+    return;
+  }
+
+  const ordered=[...finished].sort((a,b)=>
+    new Date(a.finishedAt||a.createdAt)-new Date(b.finishedAt||b.createdAt)
+  ).slice(-10);
+
+  const width=600;
+  const height=220;
+  const left=42;
+  const right=20;
+  const top=25;
+  const bottom=42;
+
+  const points=ordered.map((exam,index)=>{
+    const x=ordered.length===1
+      ? width/2
+      : left+index*(width-left-right)/(ordered.length-1);
+
+    const score=Math.max(0,Math.min(20,Number(exam.score)));
+    const y=top+(20-score)*(height-top-bottom)/20;
+
+    return {x,y,score,index};
+  });
+
+  const line=points.map(point=>
+    `${point.x},${point.y}`
+  ).join(" ");
+
+  const circles=points.map(point=>`
+    <circle cx="${point.x}" cy="${point.y}" r="5" fill="#2563eb">
+      <title>آزمون ${point.index+1}: نمره ${point.score}</title>
+    </circle>
+  `).join("");
+
+  const labels=points.map(point=>`
+    <text x="${point.x}" y="${height-12}"
+      text-anchor="middle" font-size="12" fill="currentColor">
+      ${point.index+1}
+    </text>
+  `).join("");
+
+  trend.innerHTML=`
+    <div style="width:100%;overflow-x:auto">
+      <svg viewBox="0 0 ${width} ${height}"
+        role="img" aria-label="نمودار روند نمرات آزمون‌ها"
+        style="width:100%;min-width:280px;height:auto">
+        <line x1="${left}" y1="${top}"
+          x2="${width-right}" y2="${top}"
+          stroke="#999" opacity=".25"/>
+        <line x1="${left}" y1="${height-bottom}"
+          x2="${width-right}" y2="${height-bottom}"
+          stroke="#999" opacity=".4"/>
+        <polyline points="${line}" fill="none"
+          stroke="#2563eb" stroke-width="3"
+          stroke-linecap="round" stroke-linejoin="round"/>
+        ${circles}
+        ${labels}
+        <text x="8" y="${top+4}" font-size="12" fill="currentColor">۲۰</text>
+        <text x="8" y="${height-bottom}" font-size="12" fill="currentColor">۰</text>
+      </svg>
+    </div>
+    <p class="exam-empty">نمایش ۱۰ آزمون پایانی؛ نمره از ۲۰</p>
+  `;
+}
+ 
 
 async function loadExamHistory(){
   const loading=byId("historyLoading");
