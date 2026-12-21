@@ -1512,6 +1512,55 @@ const result = Number(snapshotCheck?.total || 0) > 0
  
  
       // =========================================================
+      // فهرست عمومی معلمان تأییدشده برای دانش‌آموزان
+      // فقط اطلاعات عمومی و مدارک تأییدشده منتشر می‌شوند.
+      // =========================================================
+      if (
+        request.method === "GET" &&
+        url.pathname === "/api/public/teachers"
+      ) {
+        const result = await env.DB.prepare(`
+          SELECT
+            t.id,
+            t.full_name,
+            t.education_degree,
+            t.education_history,
+            EXISTS (
+              SELECT 1
+              FROM teacher_documents d
+              WHERE d.teacher_id = t.id
+                AND d.document_type = 'profile_photo'
+                AND d.verification_status = 'approved'
+            ) AS has_approved_photo
+          FROM platform_teachers t
+          WHERE t.status = 'active'
+            AND t.application_status = 'approved'
+          ORDER BY t.full_name COLLATE NOCASE ASC
+        `).all();
+
+        const teachers = (result.results || []).map(t => ({
+          teacherId: t.id,
+          fullName: t.full_name || "",
+          educationDegree: t.education_degree || "",
+          educationHistory: t.education_history || "",
+          hasPhoto: Number(t.has_approved_photo) === 1,
+          photoUrl: Number(t.has_approved_photo) === 1
+            ? "/api/public/teachers/photo?teacherId=" + encodeURIComponent(t.id)
+            : null,
+          averageRating: null,
+          ratingCount: 0
+        }));
+
+        return json({
+          ok: true,
+          teachers
+        }, 200, {
+          ...cors,
+          "Cache-Control": "no-store"
+        });
+      }
+
+      // =========================================================
       // محافظت تمام مسیرهای /api/teacher/*
       // =========================================================
       let teacherSession = null;
