@@ -2982,9 +2982,7 @@ if (!selectedSlot) {
               403,
               cors
             );
-          }
- 
-          if (url.pathname !== "/api/teacher/exams" && url.pathname !== "/api/teacher/bank-account" && url.pathname !== "/api/teacher/finance/overview" && url.pathname !== "/api/teacher/profile" && url.pathname !== "/api/teacher/profile-photo" && url.pathname !== "/api/teacher/classes" && url.pathname !== "/api/teacher/availability") {
+          }if (url.pathname !== "/api/teacher/exams" && url.pathname !== "/api/teacher/bank-account" && url.pathname !== "/api/teacher/finance/overview" && url.pathname !== "/api/teacher/bookings" && url.pathname !== "/api/teacher/profile" && url.pathname !== "/api/teacher/profile-photo" && url.pathname !== "/api/teacher/classes" && url.pathname !== "/api/teacher/availability") {
             let requestedExamId = Number(url.searchParams.get("examId") || 0);
             let ownedExam = null;
  
