@@ -1646,7 +1646,16 @@ ORDER BY full_name COLLATE NOCASE ASC
         const teacherId = String(
           url.searchParams.get("teacherId") || ""
         ).trim();
+        const mode = String(
+  url.searchParams.get("mode") || "onsite"
+).trim();
 
+if (!["online", "onsite"].includes(mode)) {
+  return json({
+    ok: false,
+    error: "نوع کلاس معتبر نیست."
+  }, 400, cors);
+}
         if (!teacherId) {
           return json({
             ok: false,
