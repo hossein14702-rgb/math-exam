@@ -1710,10 +1710,10 @@ if (!["online", "onsite"].includes(mode)) {
             duration_minutes
           FROM teacher_classes
           WHERE teacher_id = ?
-            AND mode = 'onsite'
+            AND mode = ?
             AND active = 1
           ORDER BY created_at DESC
-        `).bind(teacherId).all();
+        `).bind(teacherId, mode).all();
 
         const classes = (result.results || []).map(c => ({
           classId: c.id,
