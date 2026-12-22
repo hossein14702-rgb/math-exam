@@ -2625,6 +2625,246 @@ if (!selectedSlot) {
           "Cache-Control": "no-store"
         });
       }
+      
+      // =========================================================
+      // GET /api/student/bookings/payment-callback
+      // بازگشت از درگاه و تأیید پرداخت رزرو کلاس
+      // =========================================================
+      if (
+        request.method === "GET" &&
+        url.pathname === "/api/student/bookings/payment-callback"
+      ) {
+        const bookingId = String(
+          url.searchParams.get("bookingId") || ""
+        ).trim();
+
+        const authority = String(
+          url.searchParams.get("Authority") || ""
+        ).trim();
+
+        const gatewayStatus = String(
+          url.searchParams.get("Status") || ""
+        ).trim().toUpperCase();
+
+        const redirectBooking = (success, message) => {
+          const studentUrl = String(
+            env.STUDENT_URL || `${url.origin}/student.html`
+          ).trim();
+
+          const target = new URL(studentUrl);
+          target.searchParams.set(
+            "bookingPayment",
+            success ? "success" : "failed"
+          );
+
+          if (bookingId) {
+            target.searchParams.set("bookingId", bookingId);
+          }
+
+          if (message) {
+            target.searchParams.set("message", message);
+          }
+
+          return Response.redirect(target.toString(), 302);
+        };
+
+        if (!bookingId) {
+          return redirectBooking(false, "شناسه رزرو معتبر نیست.");
+        }
+
+        const booking = await env.DB.prepare(`
+          SELECT
+            id,
+            teacher_id,
+            booking_date,
+            start_time,
+            end_time,
+            amount,
+            status,
+            payment_status,
+            payment_authority,
+            payment_ref_id
+          FROM student_bookings
+          WHERE id = ?
+          LIMIT 1
+        `).bind(bookingId).first();
+
+        if (!booking) {
+          return redirectBooking(false, "رزرو پیدا نشد.");
+        }
+
+        // جلوگیری از پردازش مجدد callback موفق
+        if (
+          booking.status === "confirmed" &&
+          booking.payment_status === "paid"
+        ) {
+          return redirectBooking(true, "پرداخت این رزرو قبلاً تأیید شده است.");
+        }
+
+        if (!authority || authority !== String(booking.payment_authority || "")) {
+          return redirectBooking(false, "شناسه پرداخت معتبر نیست.");
+        }
+
+        // اگر دانش‌آموز پرداخت را لغو کرده باشد، رزرو آزاد می‌شود.
+        if (gatewayStatus !== "OK") {
+          await env.DB.prepare(`
+            UPDATE student_bookings
+            SET
+              status = 'cancelled',
+              payment_status = 'failed',
+              updated_at = ?
+            WHERE id = ?
+              AND payment_authority = ?
+              AND status = 'pending_payment'
+              AND payment_status = 'unpaid'
+          `).bind(
+            new Date().toISOString(),
+            bookingId,
+            authority
+          ).run();
+
+          return redirectBooking(false, "پرداخت توسط شما لغو شد.");
+        }
+
+        const vpsBase = String(env.VPS_BASE_URL || "").trim();
+
+        if (!vpsBase) {
+          return redirectBooking(false, "سرور پرداخت در دسترس نیست.");
+        }
+
+        let verifyResponse;
+
+        try {
+          const vpsResponse = await fetch(
+            `${vpsBase.replace(/\/+$/, "")}/verify`,
+            {
+              method: "POST",
+              headers: {
+                "Content-Type": "application/json",
+                ...(env.PAYMENT_VPS_SECRET
+                  ? {
+                      "X-Bridge-Secret": String(env.PAYMENT_VPS_SECRET)
+                    }
+                  : {})
+              },
+              body: JSON.stringify({
+                orderId: bookingId,
+                authority,
+                amount: Number(booking.amount) * 10
+              })
+            }
+          );
+
+          verifyResponse = await vpsResponse.json();
+        } catch (error) {
+          console.error("Booking payment verification error:", error);
+
+          return redirectBooking(
+            false,
+            "ارتباط با سرور تأیید پرداخت برقرار نشد. وضعیت رزرو موقتاً حفظ شد."
+          );
+        }
+
+        if (!verifyResponse || verifyResponse.ok !== true) {
+          return redirectBooking(
+            false,
+            verifyResponse?.error || "پرداخت توسط سرور تأیید نشد."
+          );
+        }
+
+        const refId =
+          verifyResponse.ref_id ??
+          verifyResponse.refId ??
+          null;
+
+        const paidAt = new Date().toISOString();
+
+        // تأیید رزرو فقط در صورتی انجام می‌شود که ساعت
+        // توسط رزرو فعال دیگری اشغال نشده باشد.
+        const confirmResult = await env.DB.prepare(`
+          UPDATE student_bookings
+          SET
+            status = 'confirmed',
+            payment_status = 'paid',
+            payment_ref_id = ?,
+            paid_at = ?,
+            updated_at = ?
+          WHERE id = ?
+            AND payment_authority = ?
+            AND payment_status = 'unpaid'
+            AND status IN ('pending_payment', 'expired')
+            AND NOT EXISTS (
+              SELECT 1
+              FROM student_bookings b
+              WHERE b.teacher_id = student_bookings.teacher_id
+                AND b.booking_date = student_bookings.booking_date
+                AND b.id <> student_bookings.id
+                AND b.start_time < student_bookings.end_time
+                AND b.end_time > student_bookings.start_time
+                AND (
+                  b.status = 'confirmed'
+                  OR (
+                    b.status = 'pending_payment'
+                    AND b.expires_at > ?
+                  )
+                )
+            )
+        `).bind(
+          refId !== null ? String(refId) : null,
+          paidAt,
+          paidAt,
+          bookingId,
+          authority,
+          paidAt
+        ).run();
+
+        if (Number(confirmResult?.meta?.changes || 0) === 1) {
+          return redirectBooking(true, "پرداخت با موفقیت تأیید شد و کلاس شما قطعی شد.");
+        }
+
+        // بررسی callback تکراری یا اشغال‌شدن ساعت
+        const current = await env.DB.prepare(`
+          SELECT status, payment_status
+          FROM student_bookings
+          WHERE id = ?
+          LIMIT 1
+        `).bind(bookingId).first();
+
+        if (
+          current?.status === "confirmed" &&
+          current?.payment_status === "paid"
+        ) {
+          return redirectBooking(true, "پرداخت این رزرو قبلاً تأیید شده است.");
+        }
+
+        // پرداخت دریافت شده اما ساعت دیگر قابل تخصیص نیست؛
+        // وضعیت پرداخت حفظ می‌شود تا برای بازپرداخت بررسی شود.
+        await env.DB.prepare(`
+          UPDATE student_bookings
+          SET
+            status = 'cancelled',
+            payment_status = 'paid',
+            payment_ref_id = ?,
+            paid_at = ?,
+            updated_at = ?
+          WHERE id = ?
+            AND payment_authority = ?
+            AND payment_status = 'unpaid'
+            AND status IN ('pending_payment', 'expired')
+        `).bind(
+          refId !== null ? String(refId) : null,
+          paidAt,
+          paidAt,
+          bookingId,
+          authority
+        ).run();
+
+        return redirectBooking(
+          false,
+          "پرداخت دریافت شده اما این ساعت دیگر قابل رزرو نیست. لازم است مبلغ پرداختی بررسی و بازگردانده شود."
+        );
+      }
+
 
       // =========================================================
       // محافظت تمام مسیرهای /api/teacher/*
