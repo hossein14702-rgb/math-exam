@@ -825,6 +825,27 @@ tr:hover td{background:#fafafa}
         <div class="finance-card"><div class="finance-label">تسویه ثبت‌شده</div><div class="finance-value" id="financePaid">—</div></div>
        </div>
        <div id="teacherFinanceBankNote" class="finance-note"></div>
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin:22px 0 8px">
+        <h3 style="font-size:16px;margin:0">رزروهای کلاس خصوصی</h3>
+        <button type="button" class="finance-refresh" onclick="loadTeacherBookings()">🔄 بروزرسانی رزروها</button>
+       </div>
+       <div id="teacherBookingsMessage" class="finance-note">برای مشاهده رزروها، اطلاعات را بروزرسانی کنید.</div>
+       <div class="finance-table-wrap">
+        <table class="finance-table">
+         <thead>
+          <tr>
+           <th>تاریخ و ساعت</th>
+           <th>نوع و عنوان کلاس</th>
+           <th>رزروکننده</th>
+           <th>شرکت‌کنندگان</th>
+           <th>مبلغ</th>
+           <th>وضعیت رزرو</th>
+           <th>وضعیت پرداخت</th>
+          </tr>
+         </thead>
+         <tbody id="teacherBookingsRows"></tbody>
+        </table>
+       </div>
        <h3 style="font-size:16px;margin:18px 0 8px">سوابق فروش</h3>
        <div class="finance-table-wrap"><table class="finance-table"><thead><tr><th>دانش‌آموز</th><th>مبلغ پرداختی</th><th>سهم پلتفرم</th><th>سهم معلم</th><th>وضعیت</th><th>تاریخ پرداخت</th></tr></thead><tbody id="teacherFinanceOrders"></tbody></table></div>
        <h3 style="font-size:16px;margin:20px 0 8px">سوابق تسویه</h3>
