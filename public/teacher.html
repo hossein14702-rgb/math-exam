@@ -4238,7 +4238,7 @@ function switchTeacherTab(tab) {
         const [panel, button] = pair; const active = key === tab;
         panel.hidden = !active; panel.classList.toggle("active", active); button.classList.toggle("active", active); button.setAttribute("aria-selected", String(active));
     });
-    if (tab === "finance" && !tabs.finance[0].dataset.visited) { tabs.finance[0].dataset.visited = "1"; loadTeacherFinance(); }
+    if (tab === "finance" && !tabs.finance[0].dataset.visited) { tabs.finance[0].dataset.visited = "1"; loadTeacherFinance();loadTeacherBookings(); }
     if (tab === "classes" && !tabs.classes[0].dataset.visited) { tabs.classes[0].dataset.visited = "1"; loadTeacherClasses(); loadTeacherAvailability(); }
 }
  
