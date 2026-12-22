@@ -4392,7 +4392,74 @@ function renderTeacherAvailabilityPreview(){
         </div>
     `;
 }
+async function loadTeacherBookings() {
+    const message = document.getElementById("teacherBookingsMessage");
+    const body = document.getElementById("teacherBookingsRows");
+    if (!message || !body) return;
 
+    message.className = "finance-note";
+    message.textContent = "در حال دریافت رزروها...";
+    body.innerHTML = "";
+
+    try {
+        const data = await apiRequest(`/api/teacher/bookings?_=${Date.now()}`);
+        const bookings = Array.isArray(data.bookings) ? data.bookings : [];
+
+        if (!bookings.length) {
+            message.textContent = "هنوز رزروی برای کلاس‌های شما ثبت نشده است.";
+            return;
+        }
+
+        body.innerHTML = bookings.map(row => {
+            const mode = row.class_mode === "online" ? "آنلاین" : "حضوری";
+            const bookingStatus = {
+                pending_payment: "در انتظار پرداخت",
+                confirmed: "قطعی",
+                cancelled: "لغوشده",
+                expired: "منقضی‌شده"
+            }[row.status] || row.status || "نامشخص";
+
+            const paymentStatus = {
+                paid: "پرداخت‌شده",
+                unpaid: "پرداخت‌نشده",
+                failed: "ناموفق",
+                refunded: "بازپرداخت‌شده"
+            }[row.payment_status] || row.payment_status || "نامشخص";
+
+            const participants = Array.isArray(row.participants)
+                ? row.participants
+                : [];
+
+            const participantHtml = participants.length
+                ? participants.map(p =>
+                    `<div>${escapeHtml(p.full_name || "—")}<br><small>${escapeHtml(p.phone || "—")}</small></div>`
+                  ).join("<hr>")
+                : `<div>${escapeHtml(row.student_name || "—")}<br><small>${escapeHtml(row.student_phone || "—")}</small></div>`;
+
+            const date = formatGregorianDateAsJalali(row.booking_date);
+            const time = `${escapeHtml(row.start_time || "—")} تا ${escapeHtml(row.end_time || "—")}`;
+            const payer = `${escapeHtml(row.payer_name || row.student_name || "—")}<br><small>${escapeHtml(row.payer_phone || row.student_phone || "—")}</small>`;
+
+            return `
+                <tr>
+                    <td>${escapeHtml(date)}<br>${time}</td>
+                    <td>${mode}<br>${escapeHtml(row.class_title || "کلاس خصوصی")}</td>
+                    <td>${payer}</td>
+                    <td>${participantHtml}</td>
+                    <td>${formatPrice(row.amount)}</td>
+                    <td>${escapeHtml(bookingStatus)}</td>
+                    <td>${escapeHtml(paymentStatus)}</td>
+                </tr>
+            `;
+        }).join("");
+
+        message.textContent = `${faNumber(bookings.length)} رزرو اخیر دریافت شد.`;
+
+    } catch (error) {
+        message.className = "finance-note warning";
+        message.textContent = "دریافت رزروها ناموفق بود: " + (error.message || "خطای نامشخص");
+    }
+         }
 function financeStatusLabel(status) {
     const labels = {pending:"در انتظار بررسی",held:"در انتظار آزادسازی",available:"آماده تسویه",queued:"در صف تسویه",processing:"در حال پردازش",approved:"تأییدشده برای پرداخت",paid:"پرداخت‌شده",failed:"ناموفق",rejected:"ردشده"};
     return labels[String(status || "").toLowerCase()] || (status || "نامشخص");
