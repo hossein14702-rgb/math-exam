@@ -2857,38 +2857,52 @@ if (!selectedSlot) {
                 ? "آنلاین"
                 : "حضوری";
 
-              const messageText = [
-                "رزرو کلاس شما قطعی شد.",
-                "تاریخ: " + jalaliDate,
-                "ساعت: " + smsInfo.start_time + " تا " + smsInfo.end_time,
-                "نوع کلاس: " + classType,
-                "عنوان: " + (smsInfo.class_title || "کلاس خصوصی"),
-                "نام دانش‌آموز: " + smsInfo.student_name,
-                "شماره تماس: " + smsInfo.student_phone,
-                "مدرسه: " + (smsInfo.school_name || "ثبت نشده"),
-                "تعداد شرکت‌کنندگان: " + smsInfo.participant_count
-              ].join("\n");
 
-              await env.DB.prepare(`
-                INSERT OR IGNORE INTO student_booking_sms_outbox (
-                  id,
-                  booking_id,
-                  teacher_id,
-                  recipient_phone,
-                  message_text,
-                  status,
-                  attempts,
-                  created_at
-                )
-                VALUES (?, ?, ?, ?, ?, 'pending', 0, ?)
-              `).bind(
-                crypto.randomUUID(),
-                bookingId,
-                smsInfo.teacher_id,
-                "+98" + normalizePhone(smsInfo.teacher_phone).slice(1),
-                messageText,
-                paidAt
-              ).run();
+const smsParams = {
+  date: jalaliDate,
+  time: smsInfo.start_time + " تا " + smsInfo.end_time,
+  title: smsInfo.class_title || "کلاس خصوصی",
+  type: classType,
+  student: smsInfo.student_name,
+  count: String(smsInfo.participant_count),
+  phone: normalizePhone(smsInfo.student_phone)
+};
+
+const messageText =
+  "معلم گرامی، در تاریخ " + smsParams.date +
+  " ساعت " + smsParams.time +
+  "، کلاس " + smsParams.title +
+  " به‌صورت " + smsParams.type +
+  " توسط " + smsParams.student +
+  " برای " + smsParams.count +
+  " نفر رزرو شده است.\nتلفن دانش‌آموز: " +
+  smsParams.phone;
+
+await env.DB.prepare(`
+  INSERT OR IGNORE INTO student_booking_sms_outbox (
+    id,
+    booking_id,
+    teacher_id,
+    recipient_phone,
+    message_text,
+    pattern_code,
+    params_json,
+    status,
+    attempts,
+    created_at
+  )
+  VALUES (?, ?, ?, ?, ?, ?, ?, 'pending', 0, ?)
+`).bind(
+  crypto.randomUUID(),
+  bookingId,
+  smsInfo.teacher_id,
+  "+98" + normalizePhone(smsInfo.teacher_phone).slice(1),
+  messageText,
+  "vkhke13z5rk2kdi",
+  JSON.stringify(smsParams),
+  paidAt
+).run();
+
             }
           } catch (smsError) {
             console.error("Booking teacher SMS queue error:", smsError);
