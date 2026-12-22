@@ -2819,6 +2819,80 @@ if (!selectedSlot) {
         ).run();
 
         if (Number(confirmResult?.meta?.changes || 0) === 1) {
+                    // ثبت پیامک معلم فقط پس از قطعی‌شدن واقعی رزرو
+          try {
+            const smsInfo = await env.DB.prepare(`
+              SELECT
+                b.teacher_id,
+                b.booking_date,
+                b.start_time,
+                b.end_time,
+                b.class_mode,
+                b.participant_count,
+                c.title AS class_title,
+                t.phone AS teacher_phone,
+                s.full_name AS student_name,
+                s.phone AS student_phone,
+                s.school_name
+              FROM student_bookings b
+              JOIN platform_teachers t ON t.id = b.teacher_id
+              JOIN platform_students s ON s.id = b.student_id
+              LEFT JOIN teacher_classes c ON c.id = b.class_id
+              WHERE b.id = ?
+              LIMIT 1
+            `).bind(bookingId).first();
+
+            if (smsInfo && /^09\d{9}$/.test(normalizePhone(smsInfo.teacher_phone))) {
+              const jalaliDate = new Intl.DateTimeFormat(
+                "fa-IR-u-ca-persian",
+                {
+                  year: "numeric",
+                  month: "long",
+                  day: "numeric",
+                  timeZone: "UTC"
+                }
+              ).format(new Date(smsInfo.booking_date + "T12:00:00Z"));
+
+              const classType = smsInfo.class_mode === "online"
+                ? "آنلاین"
+                : "حضوری";
+
+              const messageText = [
+                "رزرو کلاس شما قطعی شد.",
+                "تاریخ: " + jalaliDate,
+                "ساعت: " + smsInfo.start_time + " تا " + smsInfo.end_time,
+                "نوع کلاس: " + classType,
+                "عنوان: " + (smsInfo.class_title || "کلاس خصوصی"),
+                "نام دانش‌آموز: " + smsInfo.student_name,
+                "شماره تماس: " + smsInfo.student_phone,
+                "مدرسه: " + (smsInfo.school_name || "ثبت نشده"),
+                "تعداد شرکت‌کنندگان: " + smsInfo.participant_count
+              ].join("\n");
+
+              await env.DB.prepare(`
+                INSERT OR IGNORE INTO student_booking_sms_outbox (
+                  id,
+                  booking_id,
+                  teacher_id,
+                  recipient_phone,
+                  message_text,
+                  status,
+                  attempts,
+                  created_at
+                )
+                VALUES (?, ?, ?, ?, ?, 'pending', 0, ?)
+              `).bind(
+                crypto.randomUUID(),
+                bookingId,
+                smsInfo.teacher_id,
+                "+98" + normalizePhone(smsInfo.teacher_phone).slice(1),
+                messageText,
+                paidAt
+              ).run();
+            }
+          } catch (smsError) {
+            console.error("Booking teacher SMS queue error:", smsError);
+          }
           return redirectBooking(true, "پرداخت با موفقیت تأیید شد و کلاس شما قطعی شد.");
         }
 
