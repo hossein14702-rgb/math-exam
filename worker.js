@@ -3404,7 +3404,101 @@ if (!selectedSlot) {
           return json({ok:false,error:"گزارش مالی معلم فعلاً قابل دریافت نیست.",detail:String(error?.message||error).slice(0,250)},503,cors);
         }
       }
- 
+       // فهرست رزروهای کلاس؛ هر معلم فقط رزروهای متعلق به خودش را می‌بیند.
+      if (request.method === "GET" && url.pathname === "/api/teacher/bookings") {
+        if (!teacherSession || !teacherSession.teacher_id) {
+          return json({ok:false,error:"نشست معتبر نیست."},401,cors);
+        }
+
+        try {
+          const teacherId = String(teacherSession.teacher_id);
+
+          const result = await env.DB.prepare(`
+            SELECT
+              b.id,
+              b.class_id,
+              b.student_id,
+              b.payer_name,
+              b.payer_phone,
+              b.class_mode,
+              b.booking_date,
+              b.start_time,
+              b.end_time,
+              b.participant_count,
+              b.amount,
+              b.status,
+              b.payment_status,
+              b.payment_ref_id,
+              b.created_at,
+              b.paid_at,
+              c.title AS class_title,
+              s.full_name AS student_name,
+              s.phone AS student_phone,
+              s.school_name
+            FROM student_bookings b
+            LEFT JOIN teacher_classes c ON c.id = b.class_id
+            LEFT JOIN platform_students s ON s.id = b.student_id
+            WHERE b.teacher_id = ?
+            ORDER BY b.booking_date DESC, b.start_time DESC
+            LIMIT 100
+          `).bind(teacherId).all();
+
+          const bookings = result.results || [];
+          const bookingIds = bookings.map(b => b.id);
+          let participants = [];
+
+          if (bookingIds.length) {
+            const placeholders = bookingIds.map(() => "?").join(",");
+
+            const participantResult = await env.DB.prepare(`
+              SELECT
+                booking_id,
+                student_id,
+                full_name,
+                phone,
+                is_payer,
+                attendance_status,
+                attendance_marked_at
+              FROM student_booking_participants
+              WHERE booking_id IN (${placeholders})
+              ORDER BY created_at ASC
+            `).bind(...bookingIds).all();
+
+            participants = participantResult.results || [];
+          }
+
+          const participantsByBooking = {};
+
+          for (const person of participants) {
+            const key = String(person.booking_id);
+            if (!participantsByBooking[key]) {
+              participantsByBooking[key] = [];
+            }
+            participantsByBooking[key].push(person);
+          }
+
+          const items = bookings.map(booking => ({
+            ...booking,
+            participants: participantsByBooking[String(booking.id)] || []
+          }));
+
+          return json({
+            ok: true,
+            bookings: items,
+            count: items.length
+          },200,{
+            ...cors,
+            "Cache-Control":"no-store, no-cache, must-revalidate"
+          });
+
+        } catch (error) {
+          console.error("Teacher bookings list error:",error);
+          return json({
+            ok:false,
+            error:"دریافت فهرست رزروهای کلاس ناموفق بود."
+          },503,cors);
+        }
+      }
       // ثبت یا ویرایش اطلاعات بانکی معلم؛ شناسه معلم فقط از نشست معتبر گرفته می‌شود.
       if (request.method === "POST" && url.pathname === "/api/teacher/bank-account") {
         const body = await request.json().catch(() => ({}));
