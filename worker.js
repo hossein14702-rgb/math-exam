@@ -2969,6 +2969,7 @@ if (!selectedSlot) {
           "/api/teacher/student",
           "/api/teacher/bank-account",
           "/api/teacher/finance/overview",
+          "/api/teacher/bookings",
           "/api/teacher/profile",
           "/api/teacher/profile-photo",
           "/api/teacher/classes",
