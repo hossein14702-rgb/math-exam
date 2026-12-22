@@ -1520,22 +1520,26 @@ const result = Number(snapshotCheck?.total || 0) > 0
         url.pathname === "/api/public/teachers"
       ) {
         const result = await env.DB.prepare(`
-          SELECT
-            t.id,
-            t.full_name,
-            t.education_degree,
-            t.education_history,
-            EXISTS (
-              SELECT 1
-              FROM teacher_documents d
-              WHERE d.teacher_id = t.id
-                AND d.document_type = 'profile_photo'
-                AND d.verification_status = 'approved'
-            ) AS has_approved_photo
-          FROM platform_teachers t
-          WHERE t.status = 'active'
-            AND t.application_status = 'approved'
-          ORDER BY t.full_name COLLATE NOCASE ASC
+          
+SELECT
+  t.id,
+  COALESCE(p.full_name, t.full_name) AS full_name,
+  COALESCE(p.education_degree, t.education_degree) AS education_degree,
+  COALESCE(p.education_history, t.education_history) AS education_history,
+  EXISTS (
+    SELECT 1
+    FROM teacher_documents d
+    WHERE d.teacher_id = t.id
+      AND d.document_type = 'profile_photo'
+      AND d.verification_status = 'approved'
+  ) AS has_approved_photo
+FROM platform_teachers t
+LEFT JOIN legacy_admin_profile p
+  ON t.id = 'legacy_owner'
+WHERE t.status = 'active'
+  AND t.application_status = 'approved'
+ORDER BY full_name COLLATE NOCASE ASC
+
         `).all();
 
         const teachers = (result.results || []).map(t => ({
