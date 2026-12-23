@@ -2355,7 +2355,7 @@ if (!selectedSlot) {
               expires_at
             )
             SELECT
-              ?, ?, ?, ?, ?, ?, 'onsite',
+              ?, ?, ?, ?, ?, ?, ?,
               ?, ?, ?, ?, ?,
               'pending_payment', 'unpaid',
               ?, ?, ?
@@ -2379,6 +2379,7 @@ if (!selectedSlot) {
             student.student_id,
             student.full_name,
             student.phone,
+            classInfo.mode,
             date,
             startTime,
             endTime,
