@@ -1784,7 +1784,7 @@ if (!["online", "onsite"].includes(mode)) {
         if (!classInfo) {
           return json({
             ok: false,
-            error: "کلاس حضوری فعال برای این معلم پیدا نشد."
+            error: "کلاس فعال برای این معلم پیدا نشد."
           }, 404, cors);
         }
 
