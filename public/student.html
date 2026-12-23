@@ -954,10 +954,7 @@ async function loadOnlineBookingSlots(teacherId, classId) {
                 : item.error
                   ? `<span>${escapeHTML(item.error)}</span>`
                   : `<span style="color:#888">ساعتی تعریف نشده</span>`;
-                : item.error
-                  ? `<span>${escapeHTML(item.error)}</span>`
-                  : `<span style="color:#888">ساعتی تعریف نشده</span>`;
-
+                
               return `
                 <tr>
                   <td style="padding:12px 8px;border-bottom:1px solid #ddd;white-space:nowrap">
