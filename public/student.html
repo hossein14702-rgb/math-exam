@@ -987,7 +987,12 @@ async function loadOnlineBookingSlots(teacherId, classId) {
 
 async function createOnlineBookingHold(teacherId, classId, date, startTime, button) {
   const box = byId("onlineBookingSlots");
-
+  if (button) {
+    button.disabled = true;
+    button.textContent = "در حال ثبت...";
+    button.style.opacity = "0.6";
+    button.style.cursor = "wait";
+  }
   try {
     box.insertAdjacentHTML(
       "beforeend",
