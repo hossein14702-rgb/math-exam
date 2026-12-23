@@ -1031,6 +1031,14 @@ async function createOnlineBookingHold(teacherId, classId, date, startTime, butt
       message.textContent =
         error.message || "ثبت رزرو موقت ناموفق بود.";
     }
+
+    if (button) {
+      button.disabled = false;
+      button.textContent = startTime + " تا " + 
+        button.dataset.endTime;
+      button.style.opacity = "1";
+      button.style.cursor = "pointer";
+    }
   }
 }
 
