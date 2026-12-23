@@ -605,6 +605,62 @@ async function loadTopicAnalysis(){
     loading.textContent=error.message||"دریافت تحلیل مباحث ناموفق بود.";
   }
 }
+async function loadOnlineTeachers(){
+  const message = byId("onlineBookingMessage");
+  const list = byId("onlineTeacherList");
+  const classes = byId("onlineClassList");
+  const details = byId("onlineBookingDetails");
+
+  message.textContent = "در حال دریافت فهرست معلمان...";
+  list.innerHTML = "";
+  classes.innerHTML = "";
+  details.innerHTML = "";
+
+  try {
+    const data = await api("/api/public/teachers");
+    const teachers = Array.isArray(data.teachers) ? data.teachers : [];
+
+    if (!teachers.length) {
+      message.textContent = "در حال حاضر معلم تأییدشده‌ای برای نمایش وجود ندارد.";
+      return;
+    }
+
+    message.textContent = "برای مشاهده کلاس‌های آنلاین، معلم موردنظر را انتخاب کنید.";
+
+    list.innerHTML = teachers.map(teacher => {
+      const photo = teacher.hasPhoto && teacher.photoUrl
+        ? `<img src="${escapeHTML(teacher.photoUrl)}" alt="عکس معلم"
+             style="width:76px;height:76px;object-fit:cover;border-radius:50%">`
+        : `<div style="width:76px;height:76px;border-radius:50%;background:#edf2fa;display:grid;place-items:center;font-size:30px">👨‍🏫</div>`;
+
+      const rating = teacher.averageRating == null
+        ? "هنوز امتیازی ثبت نشده"
+        : `${Number(teacher.averageRating).toFixed(1)} از ۵ ⭐ (${Number(teacher.ratingCount || 0)} امتیاز)`;
+
+      return `
+        <article class="exam-item">
+          <div style="display:flex;align-items:center;gap:12px">
+            ${photo}
+            <div style="flex:1;min-width:0">
+              <div class="exam-title">${escapeHTML(teacher.fullName || "معلم")}</div>
+              <div class="exam-date">مدرک تحصیلی: ${escapeHTML(teacher.educationDegree || "ثبت نشده")}</div>
+            </div>
+          </div>
+          <p>سابقه تحصیلی: ${escapeHTML(teacher.educationHistory || "ثبت نشده")}</p>
+          <p>امتیاز دانش‌آموزان: ${escapeHTML(rating)}</p>
+          <button class="btn" type="button"
+            style="margin-top:10px"
+            data-online-teacher="${escapeHTML(teacher.teacherId)}"
+            onclick="showOnlineTeacherClasses(this.dataset.onlineTeacher)">
+            مشاهده کلاس‌های آنلاین
+          </button>
+        </article>`;
+    }).join("");
+
+  } catch (error) {
+    message.textContent = error.message || "دریافت فهرست معلمان ناموفق بود.";
+  }
+}    
     
 async function loadOnsiteTeachers(){
   const message = byId("onsiteBookingMessage");
