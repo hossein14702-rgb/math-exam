@@ -935,11 +935,12 @@ async function loadOnlineBookingSlots(teacherId, classId) {
                         data-booking-date="${escapeHTML(item.date)}"
                         data-start-time="${escapeHTML(slot.startTime)}"
                         onclick="createOnlineBookingHold(
-                          this.dataset.teacherId,
-                          this.dataset.classId,
-                          this.dataset.bookingDate,
-                          this.dataset.startTime
-                        )"
+                        this.dataset.teacherId,
+                        this.dataset.classId,
+                        this.dataset.bookingDate,
+                        this.dataset.startTime,
+                        this
+                           )"
                         style="
                           ${commonStyle}
                           background:#D1D5DB;
