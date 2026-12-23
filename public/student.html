@@ -1034,8 +1034,7 @@ async function createOnlineBookingHold(teacherId, classId, date, startTime, butt
 
     if (button) {
       button.disabled = false;
-      button.textContent = startTime + " تا " + 
-        button.dataset.endTime;
+      button.textContent = startTime;
       button.style.opacity = "1";
       button.style.cursor = "pointer";
     }
