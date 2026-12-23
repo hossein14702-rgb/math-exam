@@ -791,77 +791,171 @@ function getTehranTomorrowDate() {
   return date.toISOString().slice(0, 10);
 }
 
+
 async function showOnlineBookingOptions(teacherId, classId) {
   const details = byId("onlineBookingDetails");
 
   details.innerHTML = `
     <article class="exam-item">
-      <h3 class="exam-title">انتخاب تاریخ کلاس آنلاین</h3>
-      <label for="onlineBookingDate">تاریخ موردنظر:</label>
-      <input
-        id="onlineBookingDate"
-        type="date"
-        min="${getTehranTomorrowDate()}"
-        style="display:block;width:100%;margin:10px 0;padding:10px"
-        data-online-teacher="${escapeHTML(teacherId)}"
-        data-online-class="${escapeHTML(classId)}"
-        onchange="loadOnlineBookingSlots(this.dataset.onlineTeacher,this.dataset.onlineClass)"
-      >
-      <div id="onlineBookingDateLabel" class="exam-date">
-        لطفاً تاریخ را انتخاب کنید.
+      <h3 class="exam-title">برنامه هفتگی کلاس آنلاین</h3>
+
+      <div id="onlineBookingSlots" style="margin-top:12px">
+        در حال دریافت برنامه معلم...
       </div>
-      <div id="onlineBookingSlots" class="history-list"></div>
+
+      <div style="display:flex;align-items:center;gap:18px;flex-wrap:wrap;margin-top:16px">
+        <span style="display:flex;align-items:center;gap:6px">
+          <span style="width:13px;height:13px;border-radius:50%;background:#269653"></span>
+          <strong>ساعت رزرو شده</strong>
+        </span>
+
+        <span style="display:flex;align-items:center;gap:6px">
+          <span style="width:13px;height:13px;border-radius:50%;background:#D1D5DB"></span>
+          <strong>ساعت آزاد</strong>
+        </span>
+      </div>
     </article>
   `;
+
+  await loadOnlineBookingSlots(teacherId, classId);
 }
 
 async function loadOnlineBookingSlots(teacherId, classId) {
-  const dateInput = byId("onlineBookingDate");
-  const slotsBox = byId("onlineBookingSlots");
-  const dateLabel = byId("onlineBookingDateLabel");
+  const box = byId("onlineBookingSlots");
 
-  if (!dateInput || !dateInput.value) return;
+  if (!box) return;
 
-  const date = dateInput.value;
-
-  dateLabel.textContent = new Date(date + "T12:00:00Z")
-    .toLocaleDateString("fa-IR", {
-      timeZone: "Asia/Tehran",
-      weekday: "long",
-      year: "numeric",
-      month: "long",
-      day: "numeric"
-    });
-
-  slotsBox.textContent = "در حال دریافت ساعت‌های آزاد...";
+  box.textContent = "در حال دریافت برنامه هفتگی...";
 
   try {
-    const data = await api(
-      "/api/public/teachers/availability?teacherId=" +
-      encodeURIComponent(teacherId) +
-      "&classId=" + encodeURIComponent(classId) +
-      "&date=" + encodeURIComponent(date)
+    const tomorrow = getTehranTomorrowDate();
+    const [year, month, day] = tomorrow.split("-").map(Number);
+
+    const dates = Array.from({ length: 7 }, (_, index) => {
+      const date = new Date(Date.UTC(
+        year,
+        month - 1,
+        day + index
+      ));
+
+      return date.toISOString().slice(0, 10);
+    });
+
+    const results = await Promise.all(
+      dates.map(async date => {
+        try {
+          const data = await api(
+            "/api/public/teachers/availability?teacherId=" +
+            encodeURIComponent(teacherId) +
+            "&classId=" + encodeURIComponent(classId) +
+            "&date=" + encodeURIComponent(date)
+          );
+
+          return {
+            date,
+            slots: Array.isArray(data.slots) ? data.slots : []
+          };
+        } catch (error) {
+          return {
+            date,
+            error: error.message || "خطا در دریافت برنامه",
+            slots: []
+          };
+        }
+      })
     );
 
-    const slots = Array.isArray(data.slots) ? data.slots : [];
+    box.innerHTML = `
+      <div style="overflow-x:auto;width:100%">
+        <table style="width:100%;min-width:680px;border-collapse:collapse">
+          <thead>
+            <tr>
+              <th style="padding:10px;border-bottom:1px solid #ccc">تاریخ</th>
+              <th style="padding:10px;border-bottom:1px solid #ccc">روز هفته</th>
+              <th style="padding:10px;border-bottom:1px solid #ccc">ساعت‌ها</th>
+            </tr>
+          </thead>
 
-    if (!slots.length) {
-      slotsBox.textContent = "برای این تاریخ ساعتی ارائه نشده است.";
-      return;
-    }
+          <tbody>
+            ${results.map(item => {
+              const persianDate = new Date(
+                item.date + "T12:00:00Z"
+              ).toLocaleDateString("fa-IR-u-ca-persian", {
+                year: "numeric",
+                month: "2-digit",
+                day: "2-digit",
+                timeZone: "Asia/Tehran"
+              });
 
-    slotsBox.innerHTML = slots.map(slot => `
-      <div class="exam-item">
-        <strong>${escapeHTML(slot.startTime)} تا ${escapeHTML(slot.endTime)}</strong>
-        <p>${slot.available ? "آزاد" : "رزرو شده یا غیرقابل رزرو"}</p>
+              const weekday = new Date(
+                item.date + "T12:00:00Z"
+              ).toLocaleDateString("fa-IR", {
+                weekday: "long",
+                timeZone: "Asia/Tehran"
+              });
+
+              const visibleSlots = item.slots.filter(
+                slot => slot.available || slot.reason === "رزروشده"
+              );
+
+              const slotHtml = visibleSlots.length
+                ? visibleSlots.map(slot => {
+                    const reserved = slot.reason === "رزروشده";
+
+                    return `
+                      <span
+                        style="
+                          display:inline-flex;
+                          align-items:center;
+                          justify-content:center;
+                          min-width:76px;
+                          padding:9px 7px;
+                          margin:3px;
+                          border-radius:5px;
+                          background:${reserved ? "#269653" : "#D1D5DB"};
+                          color:#111;
+                          font-weight:800;
+                          white-space:nowrap;
+                          font-size:12px;
+                        "
+                      >
+                        ${escapeHTML(slot.startTime)} تا ${escapeHTML(slot.endTime)}
+                      </span>
+                    `;
+                  }).join("")
+                : item.error
+                  ? `<span>${escapeHTML(item.error)}</span>`
+                  : `<span style="color:#888">ساعتی تعریف نشده</span>`;
+
+              return `
+                <tr>
+                  <td style="padding:12px 8px;border-bottom:1px solid #ddd;white-space:nowrap">
+                    ${escapeHTML(persianDate)}
+                  </td>
+
+                  <td style="padding:12px 8px;border-bottom:1px solid #ddd;white-space:nowrap">
+                    <strong>${escapeHTML(weekday)}</strong>
+                  </td>
+
+                  <td style="padding:10px 5px;border-bottom:1px solid #ddd">
+                    <div style="display:flex;flex-direction:row;flex-wrap:nowrap;overflow-x:auto">
+                      ${slotHtml}
+                    </div>
+                  </td>
+                </tr>
+              `;
+            }).join("")}
+          </tbody>
+        </table>
       </div>
-    `).join("");
+    `;
 
   } catch (error) {
-    slotsBox.textContent =
-      error.message || "دریافت ساعت‌های آزاد ناموفق بود.";
+    box.textContent =
+      error.message || "دریافت برنامه هفتگی ناموفق بود.";
   }
 }
+
 
 async function showOnsiteTeacherClasses(teacherId){
   const message = byId("onsiteBookingMessage");
