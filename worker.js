@@ -2114,7 +2114,15 @@ if (!["online", "onsite"].includes(mode)) {
         }
 
         const participantCount = normalizedParticipants.length;
-
+if (
+  classInfo.mode === "online" &&
+  participantCount !== 1
+) {
+  return json({
+    ok: false,
+    error: "کلاس آنلاین فقط برای یک دانش‌آموز قابل رزرو است."
+  }, 400, cors);
+}
         const amount = Number(
           participantCount === 1
             ? classInfo.price_one
