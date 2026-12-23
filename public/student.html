@@ -898,31 +898,62 @@ async function loadOnlineBookingSlots(teacherId, classId) {
                 slot => slot.available || slot.reason === "رزروشده"
               );
 
-              const slotHtml = visibleSlots.length
+                            const slotHtml = visibleSlots.length
                 ? visibleSlots.map(slot => {
                     const reserved = slot.reason === "رزروشده";
 
+                    const commonStyle = `
+                      display:inline-flex;
+                      align-items:center;
+                      justify-content:center;
+                      min-width:76px;
+                      padding:9px 7px;
+                      margin:3px;
+                      border-radius:5px;
+                      color:#111;
+                      font-weight:800;
+                      white-space:nowrap;
+                      font-size:12px;
+                    `;
+
+                    if (reserved) {
+                      return `
+                        <span style="
+                          ${commonStyle}
+                          background:#269653;
+                        ">
+                          ${escapeHTML(slot.startTime)} تا ${escapeHTML(slot.endTime)}
+                        </span>
+                      `;
+                    }
+
                     return `
-                      <span
+                      <button
+                        type="button"
+                        data-teacher-id="${escapeHTML(teacherId)}"
+                        data-class-id="${escapeHTML(classId)}"
+                        data-booking-date="${escapeHTML(item.date)}"
+                        data-start-time="${escapeHTML(slot.startTime)}"
+                        onclick="createOnlineBookingHold(
+                          this.dataset.teacherId,
+                          this.dataset.classId,
+                          this.dataset.bookingDate,
+                          this.dataset.startTime
+                        )"
                         style="
-                          display:inline-flex;
-                          align-items:center;
-                          justify-content:center;
-                          min-width:76px;
-                          padding:9px 7px;
-                          margin:3px;
-                          border-radius:5px;
-                          background:${reserved ? "#269653" : "#D1D5DB"};
-                          color:#111;
-                          font-weight:800;
-                          white-space:nowrap;
-                          font-size:12px;
+                          ${commonStyle}
+                          background:#D1D5DB;
+                          border:0;
+                          cursor:pointer;
                         "
                       >
                         ${escapeHTML(slot.startTime)} تا ${escapeHTML(slot.endTime)}
-                      </span>
+                      </button>
                     `;
                   }).join("")
+                : item.error
+                  ? `<span>${escapeHTML(item.error)}</span>`
+                  : `<span style="color:#888">ساعتی تعریف نشده</span>`;
                 : item.error
                   ? `<span>${escapeHTML(item.error)}</span>`
                   : `<span style="color:#888">ساعتی تعریف نشده</span>`;
