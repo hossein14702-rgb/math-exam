@@ -1023,7 +1023,22 @@ async function createOnlineBookingHold(teacherId, classId, date, startTime, butt
       " تومان. پنج دقیقه برای پرداخت فرصت دارید.";
 
     message.dataset.bookingId = result.bookingId;
+    if (button) {
+      button.textContent = "رزرو موقت ثبت شد";
+      button.style.cursor = "default";
+    }
 
+    const payButton = document.createElement("button");
+    payButton.type = "button";
+    payButton.textContent = "پرداخت هزینه کلاس";
+    payButton.style.cssText =
+      "display:block;margin:12px auto;padding:12px 24px;background:#2563eb;color:white;border:0;border-radius:8px;font-weight:bold;cursor:pointer;";
+
+    payButton.onclick = function () {
+      startOnlineBookingPayment(result.bookingId, payButton);
+    };
+
+    box.appendChild(payButton);
   } catch (error) {
     const message = byId("onlineBookingHoldMessage");
 
