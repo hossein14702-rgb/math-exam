@@ -956,6 +956,50 @@ async function loadOnlineBookingSlots(teacherId, classId) {
   }
 }
 
+async function createOnlineBookingHold(teacherId, classId, date, startTime) {
+  const box = byId("onlineBookingSlots");
+
+  try {
+    box.insertAdjacentHTML(
+      "beforeend",
+      '<p id="onlineBookingHoldMessage">در حال ثبت رزرو موقت...</p>'
+    );
+
+    const studentData = await api("/api/student/me");
+    const student = studentData.student;
+
+    if (!student || !student.fullName || !student.phone) {
+      throw new Error("اطلاعات حساب دانش‌آموز کامل نیست.");
+    }
+
+    const result = await api("/api/student/bookings/hold", {
+      classId,
+      date,
+      startTime,
+      participants: [{
+        fullName: student.fullName,
+        phone: student.phone
+      }]
+    });
+
+    const message = byId("onlineBookingHoldMessage");
+    message.textContent =
+      "رزرو موقت ثبت شد. مبلغ: " +
+      Number(result.amount).toLocaleString("fa-IR") +
+      " تومان. پنج دقیقه برای پرداخت فرصت دارید.";
+
+    message.dataset.bookingId = result.bookingId;
+
+  } catch (error) {
+    const message = byId("onlineBookingHoldMessage");
+
+    if (message) {
+      message.textContent =
+        error.message || "ثبت رزرو موقت ناموفق بود.";
+    }
+  }
+}
+
 
 async function showOnsiteTeacherClasses(teacherId){
   const message = byId("onsiteBookingMessage");
