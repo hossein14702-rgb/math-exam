@@ -2092,7 +2092,7 @@ if (!["online", "onsite"].includes(mode)) {
           FROM teacher_classes c
           JOIN platform_teachers t ON t.id = c.teacher_id
           WHERE c.id = ?
-            AND c.mode = 'onsite'
+            AND c.mode IN ('online', 'onsite')
             AND c.active = 1
             AND t.status = 'active'
             AND t.application_status = 'approved'
@@ -2102,7 +2102,7 @@ if (!["online", "onsite"].includes(mode)) {
         if (!classInfo) {
           return json({
             ok: false,
-            error: "کلاس حضوری فعال پیدا نشد."
+            error: "کلاس فعال پیدا نشد."
           }, 404, cors);
         }
 
