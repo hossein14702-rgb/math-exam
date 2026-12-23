@@ -718,7 +718,49 @@ async function loadOnsiteTeachers(){
     message.textContent = error.message || "دریافت فهرست معلمان ناموفق بود.";
   }
 }
+async function showOnlineTeacherClasses(teacherId){
+  const message = byId("onlineBookingMessage");
+  const list = byId("onlineClassList");
+  const details = byId("onlineBookingDetails");
 
+  list.innerHTML = "";
+  details.innerHTML = "";
+  message.textContent = "در حال دریافت کلاس‌های آنلاین معلم...";
+
+  try {
+    const data = await api(
+      "/api/public/teachers/classes?teacherId=" +
+      encodeURIComponent(teacherId) + "&mode=online"
+    );
+
+    const classes = Array.isArray(data.classes) ? data.classes : [];
+
+    if (!classes.length) {
+      message.textContent = "این معلم در حال حاضر کلاس آنلاین فعالی ندارد.";
+      return;
+    }
+
+    message.textContent = "کلاس‌های آنلاین فعال این معلم:";
+
+    list.innerHTML = classes.map(item => `
+      <article class="exam-item">
+        <div class="exam-title">${escapeHTML(item.title || "کلاس آنلاین")}</div>
+        <p>توضیحات: ${escapeHTML(item.description || "توضیحی ثبت نشده")}</p>
+        <p>بستر برگزاری: ${escapeHTML(item.onlinePlatform || "با هماهنگی معلم")}</p>
+        <div class="exam-stats">
+          <div class="exam-stat">
+            <span>هزینه کلاس یک‌نفره</span>
+            <strong>${Number(item.priceOne || 0).toLocaleString("fa-IR")} تومان</strong>
+          </div>
+        </div>
+        <p>مدت کلاس: ۶۰ دقیقه</p>
+      </article>
+    `).join("");
+
+  } catch (error) {
+    message.textContent = error.message || "دریافت کلاس‌های آنلاین ناموفق بود.";
+  }
+}
 async function showOnsiteTeacherClasses(teacherId){
   const message = byId("onsiteBookingMessage");
   const list = byId("onsiteClassList");
