@@ -768,6 +768,101 @@ async function showOnlineTeacherClasses(teacherId){
     message.textContent = error.message || "دریافت کلاس‌های آنلاین ناموفق بود.";
   }
 }
+    
+function getTehranTomorrowDate() {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Tehran",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit"
+  }).formatToParts(new Date());
+
+  const values = {};
+  parts.forEach(part => {
+    values[part.type] = part.value;
+  });
+
+  const date = new Date(Date.UTC(
+    Number(values.year),
+    Number(values.month) - 1,
+    Number(values.day) + 1
+  ));
+
+  return date.toISOString().slice(0, 10);
+}
+
+async function showOnlineBookingOptions(teacherId, classId) {
+  const details = byId("onlineBookingDetails");
+
+  details.innerHTML = `
+    <article class="exam-item">
+      <h3 class="exam-title">انتخاب تاریخ کلاس آنلاین</h3>
+      <label for="onlineBookingDate">تاریخ موردنظر:</label>
+      <input
+        id="onlineBookingDate"
+        type="date"
+        min="${getTehranTomorrowDate()}"
+        style="display:block;width:100%;margin:10px 0;padding:10px"
+        data-online-teacher="${escapeHTML(teacherId)}"
+        data-online-class="${escapeHTML(classId)}"
+        onchange="loadOnlineBookingSlots(this.dataset.onlineTeacher,this.dataset.onlineClass)"
+      >
+      <div id="onlineBookingDateLabel" class="exam-date">
+        لطفاً تاریخ را انتخاب کنید.
+      </div>
+      <div id="onlineBookingSlots" class="history-list"></div>
+    </article>
+  `;
+}
+
+async function loadOnlineBookingSlots(teacherId, classId) {
+  const dateInput = byId("onlineBookingDate");
+  const slotsBox = byId("onlineBookingSlots");
+  const dateLabel = byId("onlineBookingDateLabel");
+
+  if (!dateInput || !dateInput.value) return;
+
+  const date = dateInput.value;
+
+  dateLabel.textContent = new Date(date + "T12:00:00Z")
+    .toLocaleDateString("fa-IR", {
+      timeZone: "Asia/Tehran",
+      weekday: "long",
+      year: "numeric",
+      month: "long",
+      day: "numeric"
+    });
+
+  slotsBox.textContent = "در حال دریافت ساعت‌های آزاد...";
+
+  try {
+    const data = await api(
+      "/api/public/teachers/availability?teacherId=" +
+      encodeURIComponent(teacherId) +
+      "&classId=" + encodeURIComponent(classId) +
+      "&date=" + encodeURIComponent(date)
+    );
+
+    const slots = Array.isArray(data.slots) ? data.slots : [];
+
+    if (!slots.length) {
+      slotsBox.textContent = "برای این تاریخ ساعتی ارائه نشده است.";
+      return;
+    }
+
+    slotsBox.innerHTML = slots.map(slot => `
+      <div class="exam-item">
+        <strong>${escapeHTML(slot.startTime)} تا ${escapeHTML(slot.endTime)}</strong>
+        <p>${slot.available ? "آزاد" : "رزرو شده یا غیرقابل رزرو"}</p>
+      </div>
+    `).join("");
+
+  } catch (error) {
+    slotsBox.textContent =
+      error.message || "دریافت ساعت‌های آزاد ناموفق بود.";
+  }
+}
+
 async function showOnsiteTeacherClasses(teacherId){
   const message = byId("onsiteBookingMessage");
   const list = byId("onsiteClassList");
