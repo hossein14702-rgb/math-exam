@@ -754,6 +754,13 @@ async function showOnlineTeacherClasses(teacherId){
           </div>
         </div>
         <p>مدت کلاس: ۶۰ دقیقه</p>
+                <button class="btn" type="button"
+          style="margin-top:10px"
+          data-online-teacher="${escapeHTML(teacherId)}"
+          data-online-class="${escapeHTML(item.classId)}"
+          onclick="showOnlineBookingOptions(this.dataset.onlineTeacher,this.dataset.onlineClass)">
+          انتخاب تاریخ و ساعت
+        </button>
       </article>
     `).join("");
 
