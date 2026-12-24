@@ -1057,6 +1057,34 @@ async function createOnlineBookingHold(teacherId, classId, date, startTime, butt
 }
 
 
+async function startOnlineBookingPayment(bookingId, button) {
+  const message = byId("onlineBookingHoldMessage");
+
+  try {
+    button.disabled = true;
+    button.textContent = "در حال اتصال به درگاه...";
+
+    const result = await api("/api/student/bookings/pay", {
+      bookingId
+    });
+
+    if (!result.paymentUrl) {
+      throw new Error("لینک پرداخت دریافت نشد.");
+    }
+
+    window.location.href = result.paymentUrl;
+
+  } catch (error) {
+    button.disabled = false;
+    button.textContent = "پرداخت هزینه کلاس";
+
+    if (message) {
+      message.textContent =
+        error.message || "اتصال به درگاه پرداخت ناموفق بود.";
+    }
+  }
+}
+
 async function showOnsiteTeacherClasses(teacherId){
   const message = byId("onsiteBookingMessage");
   const list = byId("onsiteClassList");
