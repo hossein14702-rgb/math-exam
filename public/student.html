@@ -1457,6 +1457,137 @@ function selectOnsiteBookingSlot(teacherId, classId, date, startTime) {
     block: "start"
   });
 }
+    async function submitOnsiteBookingDetails(
+  teacherId,
+  classId,
+  date,
+  startTime
+) {
+  const details = byId("onsiteBookingDetails");
+
+  try {
+    const count = Number(
+      byId("onsiteParticipantCount").value
+    );
+
+    const names = details.querySelectorAll(
+      'input[name="onsiteParticipantName"]'
+    );
+
+    const phones = details.querySelectorAll(
+      'input[name="onsiteParticipantPhone"]'
+    );
+
+    const participants = [];
+
+    for (let i = 0; i < count; i++) {
+      const fullName = names[i].value.trim();
+      const phone = phones[i].value.trim();
+
+      if (!fullName || !/^09\d{9}$/.test(phone)) {
+        throw new Error(
+          "نام و شماره همراه تمام شرکت‌کنندگان را صحیح وارد کنید."
+        );
+      }
+
+      participants.push({ fullName, phone });
+    }
+
+    const studentData = await api("/api/student/me");
+    const student = studentData.student;
+
+    if (!student || !student.fullName || !student.phone) {
+      throw new Error("اطلاعات حساب دانش‌آموز کامل نیست.");
+    }
+
+    if (
+      !participants.some(
+        p => p.phone === student.phone
+      )
+    ) {
+      throw new Error(
+        "شماره همراه خودتان را نیز به‌عنوان یکی از شرکت‌کنندگان وارد کنید."
+      );
+    }
+
+    details.innerHTML = `
+      <p>در حال ثبت رزرو موقت کلاس حضوری...</p>
+    `;
+
+    const result = await api(
+      "/api/student/bookings/hold",
+      {
+        classId,
+        date,
+        startTime,
+        participants
+      }
+    );
+
+    details.innerHTML = `
+      <article class="exam-item">
+        <h3 class="exam-title">رزرو موقت کلاس ثبت شد</h3>
+
+        <p>
+          تعداد شرکت‌کنندگان:
+          <strong>${Number(result.participantCount).toLocaleString("fa-IR")} نفر</strong>
+        </p>
+
+        <p>
+          مبلغ قابل پرداخت:
+          <strong>
+            ${Number(result.amount).toLocaleString("fa-IR")} تومان
+          </strong>
+        </p>
+
+        <p style="color:#b45309">
+          پنج دقیقه برای پرداخت فرصت دارید.
+        </p>
+
+        <button
+          type="button"
+          class="btn"
+          id="onsiteBookingPayButton"
+          onclick="startOnsiteBookingPayment('${escapeHTML(result.bookingId)}')"
+        >
+          پرداخت هزینه کلاس
+        </button>
+      </article>
+    `;
+
+  } catch (error) {
+    alert(error.message || "ثبت رزرو ناموفق بود.");
+  }
+}
+
+
+async function startOnsiteBookingPayment(bookingId) {
+  const button = byId("onsiteBookingPayButton");
+
+  try {
+    button.disabled = true;
+    button.textContent = "در حال اتصال به درگاه...";
+
+    const result = await api(
+      "/api/student/bookings/pay",
+      { bookingId }
+    );
+
+    if (!result.paymentUrl) {
+      throw new Error("لینک پرداخت دریافت نشد.");
+    }
+
+    window.location.href = result.paymentUrl;
+
+  } catch (error) {
+    button.disabled = false;
+    button.textContent = "پرداخت هزینه کلاس";
+
+    alert(
+      error.message || "اتصال به درگاه پرداخت ناموفق بود."
+    );
+  }
+}
 async function loadExamHistory(){
   const loading=byId("historyLoading");
   const list=byId("historyList");
