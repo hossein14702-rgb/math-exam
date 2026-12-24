@@ -987,6 +987,7 @@ async function loadOnlineBookingSlots(teacherId, classId) {
 
 async function createOnlineBookingHold(teacherId, classId, date, startTime, button) {
   const box = byId("onlineBookingSlots");
+  const originalButtonText = button ? button.textContent : "";
   if (button) {
     button.disabled = true;
     button.textContent = "در حال ثبت...";
