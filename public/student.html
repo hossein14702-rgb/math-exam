@@ -1333,6 +1333,31 @@ async function selectOnsiteBookingSlot(teacherId, classId, date, startTime) {
   const details = byId("onsiteBookingDetails");
 
   if (!details) return;
+    let onsitePrices;
+
+  try {
+    const data = await api(
+      "/api/public/teachers/classes?teacherId=" +
+      encodeURIComponent(teacherId)
+    );
+
+    const selectedClass = (data.classes || []).find(
+      item => String(item.classId) === String(classId)
+    );
+
+    if (!selectedClass) {
+      throw new Error("اطلاعات کلاس پیدا نشد.");
+    }
+
+    onsitePrices = {
+      1: Number(selectedClass.priceOne),
+      2: Number(selectedClass.priceTwo),
+      3: Number(selectedClass.priceThree)
+    };
+  } catch (error) {
+    alert(error.message || "دریافت قیمت کلاس ناموفق بود.");
+    return;
+  }
 
   const selectedDate = new Date(
     date + "T12:00:00Z"
