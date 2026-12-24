@@ -1136,6 +1136,17 @@ async function showOnsiteTeacherClasses(teacherId){
           </div>
         </div>
         <p>مدت کلاس: ۶۰ دقیقه</p>
+        <button
+  class="btn"
+  type="button"
+  data-teacher-id="${escapeHTML(teacherId)}"
+  data-class-id="${escapeHTML(item.id)}"
+  onclick="showOnsiteBookingOptions(
+    this.dataset.teacherId,
+    this.dataset.classId
+  )">
+  مشاهده تقویم و ساعت‌های رزرو
+</button>
       </article>
     `).join("");
 
