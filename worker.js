@@ -3599,6 +3599,67 @@ await env.DB.prepare(`
           },503,cors);
         }
       }
+      
+      // فهرست رزروهای لغوشده با پرداخت موفق؛ فقط مدیر اصلی
+      if (
+        request.method === "GET" &&
+        url.pathname === "/api/admin/student-bookings/refund-review"
+      ) {
+        if (!teacherSession || !teacherSession.is_legacy_admin) {
+          return json({
+            ok: false,
+            error: "دسترسی فقط برای مدیر اصلی مجاز است."
+          }, 403, cors);
+        }
+
+        try {
+          const result = await env.DB.prepare(`
+            SELECT
+              b.id,
+              b.teacher_id,
+              b.student_id,
+              b.payer_name,
+              b.payer_phone,
+              b.class_mode,
+              b.booking_date,
+              b.start_time,
+              b.end_time,
+              b.participant_count,
+              b.amount,
+              b.payment_ref_id,
+              b.paid_at,
+              b.updated_at,
+              c.title AS class_title,
+              t.full_name AS teacher_name
+            FROM student_bookings b
+            LEFT JOIN teacher_classes c ON c.id = b.class_id
+            LEFT JOIN platform_teachers t ON t.id = b.teacher_id
+            WHERE b.status = 'cancelled'
+              AND b.payment_status = 'paid'
+            ORDER BY b.paid_at DESC
+            LIMIT 200
+          `).all();
+
+          const items = result.results || [];
+
+          return json({
+            ok: true,
+            bookings: items,
+            count: items.length
+          }, 200, {
+            ...cors,
+            "Cache-Control": "no-store, no-cache, must-revalidate"
+          });
+
+        } catch (error) {
+          console.error("Admin refund review error:", error);
+          return json({
+            ok: false,
+            error: "دریافت گزارش پرداخت‌های رزرو لغوشده ناموفق بود."
+          }, 503, cors);
+        }
+      }
+
       // ثبت یا ویرایش اطلاعات بانکی معلم؛ شناسه معلم فقط از نشست معتبر گرفته می‌شود.
       if (request.method === "POST" && url.pathname === "/api/teacher/bank-account") {
         const body = await request.json().catch(() => ({}));
