@@ -1140,7 +1140,7 @@ async function showOnsiteTeacherClasses(teacherId){
   class="btn"
   type="button"
   data-teacher-id="${escapeHTML(teacherId)}"
-  data-class-id="${escapeHTML(item.id)}"
+data-class-id="${escapeHTML(item.classId)}"
   onclick="showOnsiteBookingOptions(
     this.dataset.teacherId,
     this.dataset.classId
