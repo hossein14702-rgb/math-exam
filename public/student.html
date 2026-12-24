@@ -1329,7 +1329,7 @@ async function loadOnsiteBookingSlots(teacherId, classId) {
   }
 }
 
-function selectOnsiteBookingSlot(teacherId, classId, date, startTime) {
+async function selectOnsiteBookingSlot(teacherId, classId, date, startTime) {
   const details = byId("onsiteBookingDetails");
 
   if (!details) return;
