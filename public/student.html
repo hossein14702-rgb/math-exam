@@ -1329,7 +1329,134 @@ async function loadOnsiteBookingSlots(teacherId, classId) {
   }
 }
 
+function selectOnsiteBookingSlot(teacherId, classId, date, startTime) {
+  const details = byId("onsiteBookingDetails");
 
+  if (!details) return;
+
+  const selectedDate = new Date(
+    date + "T12:00:00Z"
+  ).toLocaleDateString("fa-IR-u-ca-persian", {
+    year: "numeric",
+    month: "long",
+    day: "numeric",
+    timeZone: "Asia/Tehran"
+  });
+
+  details.innerHTML = `
+    <article class="exam-item">
+      <h3 class="exam-title">ثبت رزرو کلاس حضوری</h3>
+
+      <p>
+        تاریخ انتخابی:
+        <strong>${escapeHTML(selectedDate)}</strong>
+      </p>
+
+      <p>
+        ساعت انتخابی:
+        <strong>${escapeHTML(startTime)}</strong>
+      </p>
+
+      <div style="margin-top:15px">
+        <label for="onsiteParticipantCount">
+          تعداد شرکت‌کنندگان
+        </label>
+
+        <select
+          id="onsiteParticipantCount"
+          class="form-control"
+          style="width:100%;margin-top:8px"
+        >
+          <option value="1">۱ نفر</option>
+          <option value="2">۲ نفر</option>
+          <option value="3">۳ نفر</option>
+        </select>
+      </div>
+
+      <div id="onsiteParticipantsFields" style="margin-top:15px">
+        <div class="form-group">
+          <label>نام و نام خانوادگی شرکت‌کننده اول</label>
+          <input
+            type="text"
+            class="form-control"
+            name="onsiteParticipantName"
+            placeholder="نام و نام خانوادگی"
+          >
+        </div>
+
+        <div class="form-group">
+          <label>شماره تلفن همراه شرکت‌کننده اول</label>
+          <input
+            type="tel"
+            class="form-control"
+            name="onsiteParticipantPhone"
+            placeholder="09xxxxxxxxx"
+          >
+        </div>
+      </div>
+
+      <button
+        type="button"
+        class="btn"
+        style="margin-top:15px"
+        onclick="submitOnsiteBookingDetails(
+          '${escapeHTML(teacherId)}',
+          '${escapeHTML(classId)}',
+          '${escapeHTML(date)}',
+          '${escapeHTML(startTime)}'
+        )"
+      >
+        ادامه ثبت رزرو
+      </button>
+
+      <button
+        type="button"
+        class="btn"
+        style="margin-top:10px"
+        onclick="showOnsiteBookingOptions(
+          '${escapeHTML(teacherId)}',
+          '${escapeHTML(classId)}'
+        )"
+      >
+        بازگشت به تقویم
+      </button>
+    </article>
+  `;
+
+  const countSelect = byId("onsiteParticipantCount");
+
+  countSelect.addEventListener("change", () => {
+    const count = Number(countSelect.value);
+    const fields = byId("onsiteParticipantsFields");
+
+    fields.innerHTML = Array.from({ length: count }, (_, index) => `
+      <div class="form-group" style="margin-top:12px">
+        <label>نام و نام خانوادگی شرکت‌کننده ${index + 1}</label>
+        <input
+          type="text"
+          class="form-control"
+          name="onsiteParticipantName"
+          placeholder="نام و نام خانوادگی"
+        >
+      </div>
+
+      <div class="form-group">
+        <label>شماره تلفن همراه شرکت‌کننده ${index + 1}</label>
+        <input
+          type="tel"
+          class="form-control"
+          name="onsiteParticipantPhone"
+          placeholder="09xxxxxxxxx"
+        >
+      </div>
+    `).join("");
+  });
+
+  details.scrollIntoView({
+    behavior: "smooth",
+    block: "start"
+  });
+}
 async function loadExamHistory(){
   const loading=byId("historyLoading");
   const list=byId("historyList");
