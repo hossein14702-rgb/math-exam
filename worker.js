@@ -1289,6 +1289,70 @@ const result = Number(snapshotCheck?.total || 0) > 0
         },200,cors);
       }
 
+      // =========================================================
+      // GET /api/student/bookings
+      // فهرست رزروهای دانش‌آموز
+      // =========================================================
+      if (
+        request.method === "GET" &&
+        url.pathname === "/api/student/bookings"
+      ) {
+        const student = await getValidStudentSession(request, env);
+
+        if (!student) {
+          return json({
+            ok: false,
+            error: "ابتدا وارد حساب دانش‌آموزی شوید."
+          }, 401, cors);
+        }
+
+        try {
+          const result = await env.DB.prepare(`
+            SELECT
+              b.id,
+              b.class_id,
+              b.teacher_id,
+              b.class_mode,
+              b.booking_date,
+              b.start_time,
+              b.end_time,
+              b.participant_count,
+              b.amount,
+              b.status,
+              b.payment_status,
+              b.payment_ref_id,
+              b.created_at,
+              b.paid_at,
+              c.title AS class_title,
+              t.full_name AS teacher_name,
+              t.phone AS teacher_phone
+            FROM student_bookings b
+            LEFT JOIN teacher_classes c ON c.id = b.class_id
+            LEFT JOIN platform_teachers t ON t.id = b.teacher_id
+            WHERE b.student_id = ?
+            ORDER BY b.booking_date DESC, b.start_time DESC
+            LIMIT 100
+          `).bind(student.student_id).all();
+
+          return json({
+            ok: true,
+            bookings: result.results || [],
+            count: (result.results || []).length
+          }, 200, {
+            ...cors,
+            "Cache-Control": "no-store"
+          });
+
+        } catch (error) {
+          console.error("Student bookings list error:", error);
+
+          return json({
+            ok: false,
+            error: "دریافت فهرست رزروهای شما ناموفق بود."
+          }, 503, cors);
+        }
+      }
+
       if (request.method === "POST" && url.pathname === "/api/student/logout") {
         const token = getCookie(request,"student_session");
 
