@@ -994,10 +994,17 @@ async function createOnlineBookingHold(teacherId, classId, date, startTime, butt
     button.style.cursor = "wait";
   }
   try {
-    box.insertAdjacentHTML(
-      "beforeend",
-      '<p id="onlineBookingHoldMessage">در حال ثبت رزرو موقت...</p>'
-    );
+
+    let holdMessage = byId("onlineBookingHoldMessage");
+
+    if (!holdMessage) {
+      holdMessage = document.createElement("p");
+      holdMessage.id = "onlineBookingHoldMessage";
+      box.appendChild(holdMessage);
+    }
+
+    holdMessage.textContent = "در حال ثبت رزرو موقت...";
+
 
     const studentData = await api("/api/student/me");
     const student = studentData.student;
