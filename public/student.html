@@ -1255,28 +1255,50 @@ async function loadOnsiteBookingSlots(teacherId, classId) {
               );
 
               const slotHtml = visibleSlots.length
-                ? visibleSlots.map(slot => {
-                    const reserved = slot.reason === "رزروشده";
+  ? visibleSlots.map(slot => {
+      const reserved = slot.reason === "رزروشده";
 
-                    return `
-                      <span style="
-                        display:inline-flex;
-                        align-items:center;
-                        justify-content:center;
-                        min-width:76px;
-                        padding:9px 7px;
-                        margin:3px;
-                        border-radius:5px;
-                        color:#111;
-                        font-weight:800;
-                        white-space:nowrap;
-                        font-size:12px;
-                        background:${reserved ? "#269653" : "#D1D5DB"};
-                      ">
-                        ${escapeHTML(slot.startTime)} تا ${escapeHTML(slot.endTime)}
-                      </span>
-                    `;
-                  }).join("")
+      const style = `
+        display:inline-flex;
+        align-items:center;
+        justify-content:center;
+        min-width:76px;
+        padding:9px 7px;
+        margin:3px;
+        border-radius:5px;
+        color:#111;
+        font-weight:800;
+        white-space:nowrap;
+        font-size:12px;
+      `;
+
+      if (reserved) {
+        return `
+          <span style="${style}background:#269653">
+            ${escapeHTML(slot.startTime)} تا ${escapeHTML(slot.endTime)}
+          </span>
+        `;
+      }
+
+      return `
+        <button
+          type="button"
+          data-teacher-id="${escapeHTML(teacherId)}"
+          data-class-id="${escapeHTML(classId)}"
+          data-date="${escapeHTML(item.date)}"
+          data-time="${escapeHTML(slot.startTime)}"
+          onclick="selectOnsiteBookingSlot(
+            this.dataset.teacherId,
+            this.dataset.classId,
+            this.dataset.date,
+            this.dataset.time
+          )"
+          style="${style}background:#D1D5DB;border:0;cursor:pointer"
+        >
+          ${escapeHTML(slot.startTime)} تا ${escapeHTML(slot.endTime)}
+        </button>
+      `;
+    }).join("")
                 : item.error
                   ? `<span>${escapeHTML(item.error)}</span>`
                   : `<span style="color:#888">ساعتی تعریف نشده</span>`;
