@@ -1458,12 +1458,25 @@ async function selectOnsiteBookingSlot(teacherId, classId, date, startTime) {
 
   const countSelect = byId("onsiteParticipantCount");
 
+    const countSelect = byId("onsiteParticipantCount");
+
+  function updateOnsitePrice() {
+    const count = Number(countSelect.value);
+    const price = onsitePrices[count];
+
+    byId("onsiteSelectedPriceValue").textContent =
+      Number(price).toLocaleString("fa-IR");
+  }
+
+  updateOnsitePrice();
+
   countSelect.addEventListener("change", () => {
     const count = Number(countSelect.value);
     const fields = byId("onsiteParticipantsFields");
 
-    fields.innerHTML = Array.from({ length: count }, (_, index) => `
-      <div class="form-group" style="margin-top:12px">
+    updateOnsitePrice();
+
+    fields.innerHTML = Array.from({ length: count }, (_, index) => ` <div class="form-group" style="margin-top:12px">
         <label>نام و نام خانوادگی شرکت‌کننده ${index + 1}</label>
         <input
           type="text"
