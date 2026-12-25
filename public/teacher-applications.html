@@ -4371,6 +4371,7 @@ const tabs = {
  if (tab === "refund" && currentTeacherIsLegacyAdmin && !tabs.refund[0].dataset.visited) { tabs.refund[0].dataset.visited = "1"; loadAdminRefundBookings(); }
 }
  // ===== گزارش پرداخت رزروهای لغوشده برای مدیر =====
+
 async function loadAdminRefundBookings() {
     const message = document.getElementById("adminRefundMessage");
     const tbody = document.getElementById("adminRefundBookingsBody");
@@ -4399,6 +4400,12 @@ async function loadAdminRefundBookings() {
             return;
         }
 
+        const statusLabels = {
+            pending_review: "در انتظار بررسی",
+            in_progress: "در حال پیگیری",
+            refunded: "بازپرداخت انجام شده"
+        };
+
         tbody.innerHTML = bookings.map(row => {
             let bookingDate = "—";
 
@@ -4423,6 +4430,10 @@ async function loadAdminRefundBookings() {
             const time = (row.start_time || "—") +
                 " تا " + (row.end_time || "—");
 
+            const status = statusLabels[row.refund_status]
+                ? row.refund_status
+                : "pending_review";
+
             return `
                 <tr>
                     <td>${escapeHtml(student)}</td>
@@ -4432,18 +4443,83 @@ async function loadAdminRefundBookings() {
                     <td>${escapeHtml(time)}</td>
                     <td>${formatPrice(row.amount)}</td>
                     <td>${escapeHtml(row.payment_ref_id || "—")}</td>
-                    <td><span class="finance-status">نیازمند بررسی</span></td>
+                    <td>
+                        <div style="min-width:190px">
+                            <select class="refund-status-select" style="width:100%;margin-bottom:6px"
+                                aria-label="وضعیت بازپرداخت">
+                                <option value="pending_review" ${status === "pending_review" ? "selected" : ""}>در انتظار بررسی</option>
+                                <option value="in_progress" ${status === "in_progress" ? "selected" : ""}>در حال پیگیری</option>
+                                <option value="refunded" ${status === "refunded" ? "selected" : ""}>بازپرداخت انجام شده</option>
+                            </select>
+                            <textarea class="refund-note-input" rows="2"
+                                maxlength="1000" style="width:100%;box-sizing:border-box"
+                                placeholder="توضیحات مدیر">${escapeHtml(row.refund_note || "")}</textarea>
+                            <button type="button" class="finance-refresh"
+                                style="margin-top:6px;width:100%"
+                                onclick="saveAdminRefundBooking(this)">💾 ذخیره وضعیت</button>
+                        </div>
+                    </td>
                 </tr>
             `;
         }).join("");
 
-        message.textContent = "تعداد موارد نیازمند بررسی: " + faNumber(bookings.length);
+        message.textContent = "تعداد پرداخت‌های لغوشده: " + faNumber(bookings.length);
 
     } catch (error) {
         tbody.innerHTML = "";
         message.textContent = "خطا در دریافت گزارش: " + error.message;
         message.className = "finance-note warning";
     }
+}
+
+async function saveAdminRefundBooking(button) {
+    if (!currentTeacherIsLegacyAdmin) {
+        alert("دسترسی فقط برای مدیر اصلی مجاز است.");
+        return;
+    }
+
+    const row = button.closest("tr");
+    if (!row) return;
+
+    const statusInput = row.querySelector(".refund-status-select");
+    const noteInput = row.querySelector(".refund-note-input");
+
+    const bookingId = row.dataset.bookingId ||
+        row.getAttribute("data-booking-id");
+
+    if (!bookingId || !statusInput || !noteInput) {
+        alert("اطلاعات رزرو کامل نیست.");
+        return;
+    }
+
+    button.disabled = true;
+    button.textContent = "در حال ذخیره...";
+
+    try {
+        await postJson(
+            "/api/admin/student-bookings/refund-review/update",
+            {
+                bookingId,
+                refundStatus: statusInput.value,
+                refundNote: noteInput.value
+            }
+        );
+
+        await loadAdminRefundBookings();
+
+        const message = document.getElementById("adminRefundMessage");
+        if (message) {
+            message.textContent = "وضعیت بازپرداخت با موفقیت ذخیره شد.";
+            message.className = "finance-note";
+        }
+
+    } catch (error) {
+        alert("ذخیره وضعیت ناموفق بود: " + error.message);
+        button.disabled = false;
+        button.textContent = "💾 ذخیره وضعیت";
+    }
+}
+
                                           }
 /* ===== گزارش درآمد و تسویه شخصی معلم ===== */
 /* ===== مدیریت کلاس‌های معلم: مرحله اول ===== */
