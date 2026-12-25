@@ -1166,7 +1166,31 @@ async function handleLogin(event) {
  
     if (__loginInFlight) return;
     __loginInFlight = true;
- 
+ // پاک‌سازی دسترسی مدیر قبلی پیش از ورود جدید
+currentTeacherIsLegacyAdmin = false;
+
+const refundTabButton = document.getElementById("teacherTabRefundBtn");
+const refundTabPanel = document.getElementById("teacherTabRefund");
+const refundBookingsBody = document.getElementById("adminRefundBookingsBody");
+const refundMessage = document.getElementById("adminRefundMessage");
+
+if (refundTabButton) {
+    refundTabButton.style.display = "none";
+}
+
+if (refundTabPanel) {
+    refundTabPanel.dataset.visited = "";
+    refundTabPanel.hidden = true;
+    refundTabPanel.classList.remove("active");
+}
+
+if (refundBookingsBody) {
+    refundBookingsBody.innerHTML = "";
+}
+
+if (refundMessage) {
+    refundMessage.textContent = "برای دریافت گزارش، دکمه بروزرسانی را بزنید.";
+}
     const usernameEl = document.getElementById("loginUsername");
     const passwordEl = document.getElementById("loginPassword");
     const btn = document.getElementById("loginBtn");
