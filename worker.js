@@ -3629,6 +3629,10 @@ await env.DB.prepare(`
               b.payment_ref_id,
               b.paid_at,
               b.updated_at,
+              b.refund_status,
+              b.refund_note,
+              b.refund_updated_at,
+              b.refunded_at,
               c.title AS class_title,
               t.full_name AS teacher_name
             FROM student_bookings b
