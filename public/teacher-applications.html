@@ -1315,7 +1315,26 @@ async function handleLogout() {
         });
     } catch (e) {}
  
-    setTeacherToken("");
+        setTeacherToken("");
+
+    // پاک‌سازی دسترسی‌ها و وضعیت تب مدیر هنگام خروج
+    currentTeacherIsLegacyAdmin = false;
+
+    const refundTabButton = document.getElementById("teacherTabRefundBtn");
+    const refundTabPanel = document.getElementById("teacherTabRefund");
+
+    if (refundTabButton) {
+        refundTabButton.style.display = "none";
+    }
+
+    if (refundTabPanel) {
+        refundTabPanel.dataset.visited = "";
+        refundTabPanel.hidden = true;
+        refundTabPanel.classList.remove("active");
+    }
+
+    switchTeacherTab("management");
+
     showLogin();
     document.getElementById("loginUsername").value = "";
     document.getElementById("loginPassword").value = "";
