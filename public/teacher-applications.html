@@ -1362,11 +1362,40 @@ async function apiRequest(url, options = {}) {
  
     const response = await fetch(API_BASE + url, opts);
  
-    if (response.status === 401) {
-        setTeacherToken("");
-        showLogin();
-        throw new Error("نشست شما منقضی شده. لطفاً دوباره وارد شوید.");
+if (response.status === 401) {
+    setTeacherToken("");
+
+    // پاک‌سازی دسترسی مدیر
+    currentTeacherIsLegacyAdmin = false;
+
+    const refundTabButton = document.getElementById("teacherTabRefundBtn");
+    const refundTabPanel = document.getElementById("teacherTabRefund");
+    const refundBookingsBody = document.getElementById("adminRefundBookingsBody");
+    const refundMessage = document.getElementById("adminRefundMessage");
+
+    if (refundTabButton) {
+        refundTabButton.style.display = "none";
     }
+
+    if (refundTabPanel) {
+        refundTabPanel.dataset.visited = "";
+        refundTabPanel.hidden = true;
+        refundTabPanel.classList.remove("active");
+    }
+
+    if (refundBookingsBody) {
+        refundBookingsBody.innerHTML = "";
+    }
+
+    if (refundMessage) {
+        refundMessage.textContent = "برای دریافت گزارش، دکمه بروزرسانی را بزنید.";
+    }
+
+    switchTeacherTab("management");
+    showLogin();
+
+    throw new Error("نشست شما منقضی شده. لطفاً دوباره وارد شوید.");
+}
  
     let data = {};
     try { data = await response.json(); } catch (e) { data = {}; }
