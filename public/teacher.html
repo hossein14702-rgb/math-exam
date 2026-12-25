@@ -4589,6 +4589,11 @@ function renderTeacherAvailabilityPreview(){
             ?`<div class="finance-note warning">دریافت اطلاعات رزروها ناموفق بود: ${availabilityEsc(teacherBookingsError)}</div>`
             :''}
     `;
+     box.querySelectorAll('[data-booking-id]').forEach(button=>{
+        button.addEventListener('click',()=>{
+            showTeacherBookingDetails(button.dataset.bookingId);
+        });
+    });
 }
 async function loadTeacherBookings() {
     const message = document.getElementById("teacherBookingsMessage");
