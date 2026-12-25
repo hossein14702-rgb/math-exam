@@ -4359,6 +4359,9 @@ const tabs = {
     refund: [document.getElementById("teacherTabRefund"), document.getElementById("teacherTabRefundBtn")]
 };
     if (!tabs[tab]) return;
+ if (tab === "refund" && !currentTeacherIsLegacyAdmin) {
+    return;
+}
     Object.entries(tabs).forEach(([key, pair]) => {
         const [panel, button] = pair; const active = key === tab;
         panel.hidden = !active; panel.classList.toggle("active", active); button.classList.toggle("active", active); button.setAttribute("aria-selected", String(active));
