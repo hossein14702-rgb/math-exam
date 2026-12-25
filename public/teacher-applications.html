@@ -4244,6 +4244,7 @@ function switchTeacherTab(tab) {
         classes: [document.getElementById("teacherTabClasses"), document.getElementById("teacherTabClassesBtn")],
         finance: [document.getElementById("teacherTabFinance"), document.getElementById("teacherTabFinanceBtn")]
     };
+ refund: [document.getElementById("teacherTabRefund"), document.getElementById("teacherTabRefundBtn")]
     if (!tabs[tab]) return;
     Object.entries(tabs).forEach(([key, pair]) => {
         const [panel, button] = pair; const active = key === tab;
