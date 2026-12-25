@@ -4239,12 +4239,12 @@ async function loadTeacherProfile() {
  
 /* ===== جابه‌جایی تب‌های اصلی پنل معلم ===== */
 function switchTeacherTab(tab) {
-    const tabs = {
-        management: [document.getElementById("teacherTabManagement"), document.getElementById("teacherTabManagementBtn")],
-        classes: [document.getElementById("teacherTabClasses"), document.getElementById("teacherTabClassesBtn")],
-        finance: [document.getElementById("teacherTabFinance"), document.getElementById("teacherTabFinanceBtn")]
-    };
- refund: [document.getElementById("teacherTabRefund"), document.getElementById("teacherTabRefundBtn")]
+const tabs = {
+    management: [document.getElementById("teacherTabManagement"), document.getElementById("teacherTabManagementBtn")],
+    classes: [document.getElementById("teacherTabClasses"), document.getElementById("teacherTabClassesBtn")],
+    finance: [document.getElementById("teacherTabFinance"), document.getElementById("teacherTabFinanceBtn")],
+    refund: [document.getElementById("teacherTabRefund"), document.getElementById("teacherTabRefundBtn")]
+};
     if (!tabs[tab]) return;
     Object.entries(tabs).forEach(([key, pair]) => {
         const [panel, button] = pair; const active = key === tab;
