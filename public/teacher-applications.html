@@ -4256,6 +4256,7 @@ const tabs = {
     });
     if (tab === "finance" && !tabs.finance[0].dataset.visited) { tabs.finance[0].dataset.visited = "1"; loadTeacherFinance(); }
     if (tab === "classes" && !tabs.classes[0].dataset.visited) { tabs.classes[0].dataset.visited = "1"; loadTeacherClasses(); loadTeacherAvailability(); }
+ if (tab === "refund" && currentTeacherIsLegacyAdmin && !tabs.refund[0].dataset.visited) { tabs.refund[0].dataset.visited = "1"; loadAdminRefundBookings(); }
 }
  // ===== گزارش پرداخت رزروهای لغوشده برای مدیر =====
 async function loadAdminRefundBookings() {
