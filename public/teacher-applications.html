@@ -1332,7 +1332,16 @@ async function handleLogout() {
         refundTabPanel.hidden = true;
         refundTabPanel.classList.remove("active");
     }
+const refundBookingsBody = document.getElementById("adminRefundBookingsBody");
+const refundMessage = document.getElementById("adminRefundMessage");
 
+if (refundBookingsBody) {
+    refundBookingsBody.innerHTML = "";
+}
+
+if (refundMessage) {
+    refundMessage.textContent = "برای دریافت گزارش، دکمه بروزرسانی را بزنید.";
+}
     switchTeacherTab("management");
 
     showLogin();
