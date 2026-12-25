@@ -4362,6 +4362,84 @@ function renderTeacherAvailabilityExceptions(){const box=document.getElementById
 function tehranDateOffset(n){const now=new Date();const p=new Intl.DateTimeFormat('en-US',{timeZone:'Asia/Tehran',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(now);const v=t=>Number(p.find(x=>x.type===t).value);const d=new Date(Date.UTC(v('year'),v('month')-1,v('day')+n));return `${d.getUTCFullYear()}-${String(d.getUTCMonth()+1).padStart(2,'0')}-${String(d.getUTCDate()).padStart(2,'0')}`;}
 function formatGregorianDateAsJalali(iso){const m=String(iso||'').match(/^(\d{4})-(\d{2})-(\d{2})$/);if(!m)return iso||'—';const j=gregorianToJalali(Number(m[1]),Number(m[2]),Number(m[3]));return formatJalaliDate(j[0],j[1],j[2]);}
 
+function showTeacherBookingDetails(bookingId){
+    const b=(teacherBookingsState||[]).find(
+        x=>String(x.id)===String(bookingId)
+    );
+    if(!b)return;
+
+    const people=Array.isArray(b.participants)&&b.participants.length
+        ?b.participants
+        :[{
+            full_name:b.payer_name||b.student_name||'نامشخص',
+            phone:b.payer_phone||b.student_phone||'—'
+        }];
+
+    const participantsHtml=people.map((p,i)=>`
+        <div style="padding:8px;border-bottom:1px solid #eee">
+            <strong>${availabilityEsc(p.full_name||'نامشخص')}</strong>
+            <div style="font-size:13px;color:#666">
+                شماره تماس: ${availabilityEsc(p.phone||'—')}
+            </div>
+        </div>
+    `).join('');
+
+    const mode=b.class_mode==='online'?'آنلاین':'حضوری';
+    const payment=b.payment_status==='paid'
+        ?'پرداخت شده'
+        :'پرداخت نشده';
+
+    const status=b.status==='confirmed'
+        ?'رزرو قطعی'
+        :b.status==='pending_payment'
+            ?'در انتظار پرداخت'
+            :'وضعیت: '+String(b.status||'نامشخص');
+
+    const modal=document.createElement('div');
+    modal.id='teacherBookingDetailsModal';
+    modal.style.cssText=
+        'position:fixed;inset:0;background:#0008;z-index:99999;display:flex;align-items:center;justify-content:center;padding:15px';
+
+    modal.setAttribute('onclick',
+        'if(event.target===this)closeTeacherBookingDetails()'
+    );
+
+    modal.innerHTML=`
+        <div style="background:white;color:#222;width:100%;max-width:420px;max-height:85vh;overflow:auto;border-radius:12px;padding:16px;box-shadow:0 5px 25px #0003">
+            <div style="display:flex;justify-content:space-between;align-items:center">
+                <strong>اطلاعات رزرو کلاس</strong>
+                <button type="button" onclick="closeTeacherBookingDetails()" style="border:0;background:#eee;border-radius:7px;padding:6px 12px;font-size:18px">×</button>
+            </div>
+
+            <div style="margin-top:12px;line-height:2">
+                <div>عنوان کلاس: ${availabilityEsc(b.class_title||'—')}</div>
+                <div>تاریخ: ${availabilityEsc(formatGregorianDateAsJalali(b.booking_date))}</div>
+                <div>ساعت: ${availabilityEsc(String(b.start_time||'').slice(0,5))} تا ${availabilityEsc(String(b.end_time||'').slice(0,5))}</div>
+                <div>نوع کلاس: ${mode}</div>
+                <div>تعداد نفرات: ${availabilityEsc(b.participant_count||people.length)}</div>
+                <div>مبلغ: ${Number(b.amount||0).toLocaleString('fa-IR')} تومان</div>
+                <div>وضعیت پرداخت: ${payment}</div>
+                <div>وضعیت رزرو: ${availabilityEsc(status)}</div>
+            </div>
+
+            <hr style="border:0;border-top:1px solid #ddd;margin:12px 0">
+            <strong>اطلاعات دانش‌آموزان</strong>
+            <div style="margin-top:8px">${participantsHtml}</div>
+
+            <button type="button" onclick="closeTeacherBookingDetails()" style="width:100%;margin-top:14px;padding:10px;border:0;border-radius:8px;background:#eee">
+                بستن
+            </button>
+        </div>
+    `;
+
+    document.body.appendChild(modal);
+}
+
+function closeTeacherBookingDetails(){
+    const modal=document.getElementById('teacherBookingDetailsModal');
+    if(modal)modal.remove();
+}
+
 function renderTeacherAvailabilityPreview(){
     const box=document.getElementById('teacherAvailabilityPreview');
     if(!box)return;
@@ -4377,6 +4455,7 @@ function renderTeacherAvailabilityPreview(){
     );
 
     const ex=teacherAvailabilityState.exceptions||[];
+    const bookings=teacherBookingsState||[];
     const rows=[];
 
     for(let n=0;n<14;n++){
@@ -4403,10 +4482,12 @@ function renderTeacherAvailabilityPreview(){
 
         for(const x of dayEx){
             if(x.type==='closed'){
-                if(!x.start_time)slots=[];
-                else{
+                if(!x.start_time){
+                    slots=[];
+                }else{
                     const a=x.start_time.split(':').reduce((v,z)=>v*60+Number(z),0);
                     const b=x.end_time.split(':').reduce((v,z)=>v*60+Number(z),0);
+
                     slots=slots.filter(t=>{
                         const st=t.split(':').reduce((v,z)=>v*60+Number(z),0);
                         return !(st<b&&st+60>a);
@@ -4427,35 +4508,79 @@ function renderTeacherAvailabilityPreview(){
 
         slots.sort();
 
+        const slotHtml=slots.length
+            ?slots.map(t=>{
+                const booking=bookings.find(b=>
+                    b.booking_date===date&&
+                    String(b.start_time||'').slice(0,5)===t&&
+                    b.status!=='cancelled'
+                );
+
+                if(!booking){
+                    return `
+                        <span style="display:inline-block;background:#e5e7eb;color:#333;border:1px solid #ccc;padding:7px 11px;margin:3px;border-radius:7px;white-space:nowrap">
+                            ${t} آزاد
+                        </span>
+                    `;
+                }
+
+                const isPaid=
+                    booking.status==='confirmed'&&
+                    booking.payment_status==='paid';
+
+                const bg=isPaid?'#d1fae5':'#fef3c7';
+                const color=isPaid?'#065f46':'#92400e';
+                const border=isPaid?'#10b981':'#f59e0b';
+                const label=isPaid?'رزرو شده':'در انتظار پرداخت';
+
+                return `
+                    <button type="button"
+                        onclick="showTeacherBookingDetails('${availabilityEsc(booking.id)}')"
+                        style="display:inline-block;background:${bg};color:${color};border:1px solid ${border};padding:7px 11px;margin:3px;border-radius:7px;cursor:pointer;white-space:nowrap">
+                        ${t} ${label}
+                    </button>
+                `;
+            }).join('')
+            :'—';
+
         rows.push(`
             <tr>
-                <td>
+                <td style="white-space:nowrap">
                     <strong>${weekdayName}</strong>
                     <br>
                     ${availabilityEsc(formatGregorianDateAsJalali(date))}
                 </td>
                 <td>
-                    ${slots.length
-                        ?slots.map(t=>`<span style="display:inline-block;padding:3px 7px;margin:2px;border-radius:6px;background:#fff;border:1px solid #bbb">${t}</span>`).join('')
-                        :'—'}
+                    <div style="display:flex;flex-wrap:wrap;align-items:center;gap:3px">
+                        ${slotHtml}
+                    </div>
                 </td>
             </tr>
         `);
     }
 
     box.innerHTML=`
-        <table class="finance-table">
-            <thead>
-                <tr>
-                    <th>روز هفته و تاریخ شمسی</th>
-                    <th>ساعت‌های کاری قابل ارائه طبق برنامه</th>
-                </tr>
-            </thead>
-            <tbody>${rows.join('')}</tbody>
-        </table>
-        <div class="finance-note">
-            این بخش پیش‌نمایش ساعات کاری است؛ رزرو همان روز مجاز نیست و زمان رزرو باید حداقل ۲۴ ساعت جلوتر باشد. رزرو و پرداخت دانش‌آموز در مرحله بعد فعال می‌شود.
+        <div style="display:flex;gap:12px;flex-wrap:wrap;margin-bottom:12px;font-size:13px">
+            <span>⬜ ساعت آزاد</span>
+            <span>🟩 رزرو قطعی</span>
+            <span>🟨 در انتظار پرداخت</span>
         </div>
+
+        <div class="finance-table-wrap">
+            <table class="finance-table">
+                <thead>
+                    <tr>
+                        <th>روز هفته و تاریخ شمسی</th>
+                        <th>ساعت‌ها</th>
+                    </tr>
+                </thead>
+                <tbody>${rows.join('')}</tbody>
+            </table>
+        </div>
+
+        ${teacherBookingsError
+            ?`<div class="finance-note warning">دریافت اطلاعات رزروها ناموفق بود: ${availabilityEsc(teacherBookingsError)}</div>`
+            :''}
     `;
 }
 async function loadTeacherBookings() {
