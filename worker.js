@@ -3512,7 +3512,18 @@ await env.DB.prepare(`
 
         try {
           const teacherId = String(teacherSession.teacher_id);
+          const nowIso = new Date().toISOString();
 
+          await env.DB.prepare(`
+            UPDATE student_bookings
+            SET status = 'expired',
+                updated_at = ?
+            WHERE teacher_id = ?
+              AND status = 'pending_payment'
+              AND payment_status = 'unpaid'
+              AND expires_at IS NOT NULL
+              AND expires_at <= ?
+          `).bind(nowIso, teacherId, nowIso).run();
           const result = await env.DB.prepare(`
             SELECT
               b.id,
