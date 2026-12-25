@@ -4435,7 +4435,7 @@ async function loadAdminRefundBookings() {
                 : "pending_review";
 
             return `
-                <tr>
+                    <tr data-booking-id="${escapeHtml(row.id)}">
                     <td>${escapeHtml(student)}</td>
                     <td>${escapeHtml(row.teacher_name || "—")}</td>
                     <td>${escapeHtml(classTitle)}</td>
