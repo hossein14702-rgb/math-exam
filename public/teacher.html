@@ -4281,13 +4281,77 @@ let teacherAvailabilityState={weekly:[],exceptions:[]};
 let teacherBookingsError="";
 function availabilityEsc(v){return String(v??"").replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
 async function loadTeacherAvailability(){
- const box=document.getElementById('teacherWeeklyAvailability');if(!box)return;
- try{const d=await apiRequest(`/api/teacher/availability?_=${Date.now()}`);teacherAvailabilityState=d;
- const byDay=new Map((d.weekly||[]).map(x=>[Number(x.weekday),x]));
- box.innerHTML=teacherWeekdayNames.map((name,i)=>{const x=byDay.get(i)||{};const enabled=Number(x.enabled)===1;return `<div class="form-group" style="border:1px solid var(--border-color,#ddd);border-radius:10px;padding:10px"><label style="display:flex;align-items:center;gap:8px"><input type="checkbox" id="availabilityDay${i}" ${enabled?'checked':''} onchange="toggleAvailabilityDay(${i})"> ${name}</label><div style="display:flex;gap:8px;margin-top:8px"><input type="time" id="availabilityStart${i}" value="${availabilityEsc(x.start_time||'09:00')}" aria-label="شروع ${name}"><input type="time" id="availabilityEnd${i}" value="${availabilityEsc(x.end_time||'17:00')}" aria-label="پایان ${name}"></div></div>`;}).join('');
- teacherWeekdayNames.forEach((_,i)=>toggleAvailabilityDay(i));
- renderTeacherAvailabilityExceptions();renderTeacherAvailabilityPreview();
- }catch(e){box.innerHTML=`<div class="finance-note warning">دریافت برنامه زمانی ناموفق بود: ${availabilityEsc(e.message)}</div>`;}
+    const box=document.getElementById('teacherWeeklyAvailability');
+    if(!box)return;
+
+    try{
+        const d=await apiRequest(
+            `/api/teacher/availability?_=${Date.now()}`
+        );
+        teacherAvailabilityState=d;
+
+        teacherBookingsError="";
+
+        try{
+            const bookingsData=await apiRequest(
+                `/api/teacher/bookings?_=${Date.now()}`
+            );
+
+            teacherBookingsState=Array.isArray(bookingsData.bookings)
+                ? bookingsData.bookings
+                : [];
+
+        }catch(bookingError){
+            teacherBookingsState=[];
+            teacherBookingsError=
+                bookingError.message || "دریافت رزروها ناموفق بود.";
+        }
+
+        const byDay=new Map(
+            (d.weekly||[]).map(x=>[Number(x.weekday),x])
+        );
+
+        box.innerHTML=teacherWeekdayNames.map((name,i)=>{
+            const x=byDay.get(i)||{};
+            const enabled=Number(x.enabled)===1;
+
+            return `
+                <div class="form-group"
+                    style="border:1px solid var(--border-color,#ddd);border-radius:10px;padding:10px">
+                    <label style="display:flex;align-items:center;gap:8px">
+                        <input type="checkbox"
+                            id="availabilityDay${i}"
+                            ${enabled?'checked':''}
+                            onchange="toggleAvailabilityDay(${i})">
+                        ${name}
+                    </label>
+                    <div style="display:flex;gap:8px;margin-top:8px">
+                        <input type="time"
+                            id="availabilityStart${i}"
+                            value="${availabilityEsc(x.start_time||'09:00')}"
+                            aria-label="شروع ${name}">
+                        <input type="time"
+                            id="availabilityEnd${i}"
+                            value="${availabilityEsc(x.end_time||'17:00')}"
+                            aria-label="پایان ${name}">
+                    </div>
+                </div>
+            `;
+        }).join('');
+
+        teacherWeekdayNames.forEach((_,i)=>toggleAvailabilityDay(i));
+
+        renderTeacherAvailabilityExceptions();
+        renderTeacherAvailabilityPreview();
+
+    }catch(e){
+        box.innerHTML=`
+            <div class="finance-note warning">
+                دریافت برنامه زمانی ناموفق بود:
+                ${availabilityEsc(e.message)}
+            </div>
+        `;
+    }
 }
 function toggleAvailabilityDay(i){const a=document.getElementById(`availabilityStart${i}`),b=document.getElementById(`availabilityEnd${i}`);a.disabled=b.disabled=!document.getElementById(`availabilityDay${i}`).checked;}
 async function saveTeacherWeeklyAvailability(){const days=teacherWeekdayNames.map((_,weekday)=>({weekday,enabled:document.getElementById(`availabilityDay${weekday}`).checked,startTime:document.getElementById(`availabilityStart${weekday}`).value,endTime:document.getElementById(`availabilityEnd${weekday}`).value}));try{const r=await postJson('/api/teacher/availability',{action:'save_weekly',days});alert(r.message||'برنامه ذخیره شد.');await loadTeacherAvailability();}catch(e){alert('ذخیره برنامه ناموفق بود: '+e.message);}}
