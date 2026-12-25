@@ -4277,6 +4277,8 @@ async function deleteTeacherClass(id) { const c=teacherClassesCache.find(x=>x.id
 /* ===== برنامه زمانی مشترک معلم: مرحله دوم ===== */
 const teacherWeekdayNames=["یکشنبه","دوشنبه","سه‌شنبه","چهارشنبه","پنجشنبه","جمعه","شنبه"];
 let teacherAvailabilityState={weekly:[],exceptions:[]};
+   let teacherBookingsState=[];
+let teacherBookingsError="";
 function availabilityEsc(v){return String(v??"").replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
 async function loadTeacherAvailability(){
  const box=document.getElementById('teacherWeeklyAvailability');if(!box)return;
