@@ -4520,7 +4520,8 @@ function renderTeacherAvailabilityPreview(){
                 const booking=bookings.find(b=>
                     b.booking_date===date&&
                     String(b.start_time||'').slice(0,5)===t&&
-                    b.status!=='cancelled'
+                        b.status!=='cancelled'&&
+                        b.status!=='expired'
                 );
 
                 if(!booking){
