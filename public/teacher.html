@@ -4507,9 +4507,16 @@ function renderTeacherAvailabilityPreview(){
         }
 
         slots.sort();
-
         const slotHtml=slots.length
             ?slots.map(t=>{
+                if(teacherBookingsError){
+                    return `
+                        <span style="display:inline-block;background:#fee2e2;color:#991b1b;border:1px solid #fca5a5;padding:7px 11px;margin:3px;border-radius:7px;white-space:nowrap">
+                            ${t} وضعیت نامشخص
+                        </span>
+                    `;
+                }
+
                 const booking=bookings.find(b=>
                     b.booking_date===date&&
                     String(b.start_time||'').slice(0,5)===t&&
@@ -4535,7 +4542,7 @@ function renderTeacherAvailabilityPreview(){
 
                 return `
                     <button type="button"
-                        onclick="showTeacherBookingDetails('${availabilityEsc(booking.id)}')"
+                        data-booking-id="${availabilityEsc(booking.id)}"
                         style="display:inline-block;background:${bg};color:${color};border:1px solid ${border};padding:7px 11px;margin:3px;border-radius:7px;cursor:pointer;white-space:nowrap">
                         ${t} ${label}
                     </button>
