@@ -1224,6 +1224,10 @@ async function handleLogin(event) {
         setTeacherToken(data.token || "");
         const adminOnlyButtons = document.querySelectorAll('button[onclick*="teacher-applications.html"],button[onclick*="teacher-ai-admin.html"]');
         adminOnlyButtons.forEach(button => { button.style.display = currentTeacherIsLegacyAdmin ? "" : "none"; });
+     const refundTabButton = document.getElementById("teacherTabRefundBtn");
+if (refundTabButton) {
+    refundTabButton.style.display = currentTeacherIsLegacyAdmin ? "" : "none";
+}
         showLoginMessage("ورود موفق. در حال بررسی نشست...", "success");
  
         // تأیید نشست با همان توکن قبل از باز کردن پنل
