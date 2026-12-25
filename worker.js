@@ -3660,6 +3660,91 @@ await env.DB.prepare(`
         }
       }
 
+      // ثبت وضعیت پیگیری بازپرداخت؛ فقط مدیر اصلی
+      if (
+        request.method === "POST" &&
+        url.pathname === "/api/admin/student-bookings/refund-review/update"
+      ) {
+        if (!teacherSession || !teacherSession.is_legacy_admin) {
+          return json({
+            ok: false,
+            error: "دسترسی فقط برای مدیر اصلی مجاز است."
+          }, 403, cors);
+        }
+
+        const body = await request.json().catch(() => null);
+        const bookingId = String(body?.bookingId || "").trim();
+        const refundStatus = String(body?.refundStatus || "").trim();
+        const refundNote = typeof body?.refundNote === "string"
+          ? body.refundNote.trim().slice(0, 1000)
+          : "";
+
+        const allowedStatuses = [
+          "pending_review",
+          "in_progress",
+          "refunded"
+        ];
+
+        if (!bookingId || !allowedStatuses.includes(refundStatus)) {
+          return json({
+            ok: false,
+            error: "شناسه رزرو یا وضعیت بازپرداخت معتبر نیست."
+          }, 400, cors);
+        }
+
+        try {
+          const now = new Date().toISOString();
+
+          const result = await env.DB.prepare(`
+            UPDATE student_bookings
+            SET
+              refund_status = ?,
+              refund_note = ?,
+              refund_updated_at = ?,
+              refunded_at = CASE
+                WHEN ? = 'refunded' THEN COALESCE(refunded_at, ?)
+                ELSE refunded_at
+              END,
+              updated_at = ?
+            WHERE id = ?
+              AND status = 'cancelled'
+              AND payment_status = 'paid'
+          `).bind(
+            refundStatus,
+            refundNote,
+            now,
+            refundStatus,
+            now,
+            now,
+            bookingId
+          ).run();
+
+          if (!result.meta || result.meta.changes === 0) {
+            return json({
+              ok: false,
+              error: "رزرو موردنظر پیدا نشد یا شرایط تغییر وضعیت را ندارد."
+            }, 404, cors);
+          }
+
+          return json({
+            ok: true,
+            message: "وضعیت بازپرداخت با موفقیت ذخیره شد.",
+            refundStatus,
+            refundUpdatedAt: now
+          }, 200, {
+            ...cors,
+            "Cache-Control": "no-store"
+          });
+
+        } catch (error) {
+          console.error("Admin refund update error:", error);
+          return json({
+            ok: false,
+            error: "ذخیره وضعیت بازپرداخت ناموفق بود."
+          }, 503, cors);
+        }
+      }
+
       // ثبت یا ویرایش اطلاعات بانکی معلم؛ شناسه معلم فقط از نشست معتبر گرفته می‌شود.
       if (request.method === "POST" && url.pathname === "/api/teacher/bank-account") {
         const body = await request.json().catch(() => ({}));
