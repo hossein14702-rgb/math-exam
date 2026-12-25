@@ -4257,7 +4257,81 @@ const tabs = {
     if (tab === "finance" && !tabs.finance[0].dataset.visited) { tabs.finance[0].dataset.visited = "1"; loadTeacherFinance(); }
     if (tab === "classes" && !tabs.classes[0].dataset.visited) { tabs.classes[0].dataset.visited = "1"; loadTeacherClasses(); loadTeacherAvailability(); }
 }
- 
+ // ===== گزارش پرداخت رزروهای لغوشده برای مدیر =====
+async function loadAdminRefundBookings() {
+    const message = document.getElementById("adminRefundMessage");
+    const tbody = document.getElementById("adminRefundBookingsBody");
+
+    if (!message || !tbody) return;
+
+    if (!currentTeacherIsLegacyAdmin) {
+        message.textContent = "دسترسی فقط برای مدیر اصلی مجاز است.";
+        message.className = "finance-note warning";
+        return;
+    }
+
+    message.textContent = "در حال دریافت گزارش...";
+    message.className = "finance-note";
+    tbody.innerHTML = "";
+
+    try {
+        const data = await apiRequest(
+            "/api/admin/student-bookings/refund-review?_=" + Date.now()
+        );
+
+        const bookings = Array.isArray(data.bookings) ? data.bookings : [];
+
+        if (!bookings.length) {
+            message.textContent = "هیچ پرداخت موفقی برای رزرو لغوشده پیدا نشد.";
+            return;
+        }
+
+        tbody.innerHTML = bookings.map(row => {
+            let bookingDate = "—";
+
+            if (row.booking_date) {
+                try {
+                    const date = new Date(row.booking_date + "T12:00:00");
+                    bookingDate = new Intl.DateTimeFormat("fa-IR-u-ca-persian", {
+                        dateStyle: "short",
+                        timeZone: "Asia/Tehran"
+                    }).format(date);
+                } catch (e) {}
+            }
+
+            const student = [
+                row.payer_name || "—",
+                row.payer_phone || ""
+            ].filter(Boolean).join(" - ");
+
+            const classTitle = row.class_title ||
+                (row.class_mode === "online" ? "کلاس آنلاین" : "کلاس حضوری");
+
+            const time = (row.start_time || "—") +
+                " تا " + (row.end_time || "—");
+
+            return `
+                <tr>
+                    <td>${escapeHtml(student)}</td>
+                    <td>${escapeHtml(row.teacher_name || "—")}</td>
+                    <td>${escapeHtml(classTitle)}</td>
+                    <td>${escapeHtml(bookingDate)}</td>
+                    <td>${escapeHtml(time)}</td>
+                    <td>${formatPrice(row.amount)}</td>
+                    <td>${escapeHtml(row.payment_ref_id || "—")}</td>
+                    <td><span class="finance-status">نیازمند بررسی</span></td>
+                </tr>
+            `;
+        }).join("");
+
+        message.textContent = "تعداد موارد نیازمند بررسی: " + faNumber(bookings.length);
+
+    } catch (error) {
+        tbody.innerHTML = "";
+        message.textContent = "خطا در دریافت گزارش: " + error.message;
+        message.className = "finance-note warning";
+    }
+                                          }
 /* ===== گزارش درآمد و تسویه شخصی معلم ===== */
 /* ===== مدیریت کلاس‌های معلم: مرحله اول ===== */
 let teacherClassesCache = [];
