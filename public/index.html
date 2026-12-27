@@ -1868,14 +1868,28 @@ body.page-loading{
       <button class="promo-dot active" type="button" aria-label="بنر ۱" onclick="showPromoSlide(0)"></button><button class="promo-dot" type="button" aria-label="بنر ۲" onclick="showPromoSlide(1)"></button><button class="promo-dot" type="button" aria-label="بنر ۳" onclick="showPromoSlide(2)"></button><button class="promo-dot" type="button" aria-label="بنر ۴" onclick="showPromoSlide(3)"></button>
      </div>
     </div>
-    <h2 class="main-menu-heading">از کجا شروع کنیم؟</h2>
-    <div class="main-menu-grid">
-     <button type="button" class="main-menu-card" onclick="openExamMenu()"><span class="main-menu-icon">📝</span><span><strong>آزمون‌های آنلاین</strong><small>مشاهده و شرکت در آزمون‌ها</small></span></button>
-     <button type="button" class="main-menu-card coming-soon" onclick="showStudentPanelNotice()"><span class="main-menu-icon">🎒</span><span><strong>پنل دانش‌آموز</strong><small>ورود و مشاهده سوابق؛ به‌زودی</small></span></button>
-     <a class="main-menu-card" href="/teacher.html" style="text-decoration:none"><span class="main-menu-icon">👨‍🏫</span><span><strong>ورود به پنل معلم</strong><small>مدیریت کلاس‌ها و فعالیت‌ها</small></span></a>
-     <button type="button" class="main-menu-card coming-soon" onclick="showBookingNotice()"><span class="main-menu-icon">💻</span><span><strong>رزرو کلاس خصوصی آنلاین</strong><small>رفع اشکال با معلم؛ به‌زودی</small></span></button>
-     <button type="button" class="main-menu-card coming-soon" onclick="showBookingNotice()"><span class="main-menu-icon">🏫</span><span><strong>رزرو کلاس خصوصی حضوری</strong><small>کلاس حضوری رفع اشکال؛ به‌زودی</small></span></button>
-    </div>
+<div style="display:flex;justify-content:center;margin:28px 0 18px">
+  <a href="/student.html"
+     style="
+       display:flex;
+       align-items:center;
+       justify-content:center;
+       width:min(100%,360px);
+       min-height:58px;
+       padding:14px 24px;
+       border-radius:16px;
+       background:linear-gradient(135deg,#1d4ed8,#3b82f6);
+       color:#fff;
+       text-decoration:none;
+       font-family:inherit;
+       font-size:17px;
+       font-weight:800;
+       box-shadow:0 9px 24px rgba(37,99,235,.25);
+       transition:transform .2s,box-shadow .2s;
+     ">
+    ورود / ثبت‌نام دانش‌آموز
+  </a>
+</div>
    </section>
    <nav id="student-tabs" class="student-tabs hidden" role="tablist" aria-label="بخش‌های دانش‌آموز">
     <button type="button" class="student-tab active" id="examTabButton" role="tab" aria-selected="true" aria-controls="examTabPanel">📝 آزمون</button>
