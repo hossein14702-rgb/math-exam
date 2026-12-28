@@ -7258,10 +7258,12 @@ await env.DB.prepare(`
  
           await env.DB
             .prepare(`
+              
               INSERT INTO orders (
                 id,
                 exam_id,
                 teacher_id,
+                student_id,
                 name,
                 phone,
                 school_name,
@@ -7272,7 +7274,23 @@ await env.DB.prepare(`
                 created_at,
                 paid_at
               )
-              VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'paid', ?, ?)
+              VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'paid', ?, ?)
+            `)
+            .bind(
+              orderId,
+              examId,
+              exam.teacher_id || "legacy_owner",
+              studentId,
+              name,
+              phone,
+              schoolName,
+              grade,
+              academicTrack,
+              amount > 0 ? amount : 0,
+              createdAt,
+              paidAt
+            )
+
             `)
             .bind(
               orderId,
