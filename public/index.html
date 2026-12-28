@@ -1599,7 +1599,7 @@ body.page-loading{
 @media(prefers-reduced-motion:reduce){.promo-slide{animation:none}.main-menu-card{transition:none}}
  
 /* ===== طراحی جدید صفحه اصلی آزمون مَث ===== */
-
+ 
 .header {
     position: relative;
     display: flex;
@@ -1612,13 +1612,13 @@ body.page-loading{
     background: linear-gradient(120deg,#ffffff,#eff6ff);
     box-shadow: 0 7px 22px rgba(37,99,235,.09);
 }
-
+ 
 .brand {
     display: flex;
     align-items: center;
     gap: 10px;
 }
-
+ 
 .brand .logo {
     width: 48px;
     height: 48px;
@@ -1631,21 +1631,21 @@ body.page-loading{
     font-size: 27px;
     box-shadow: 0 5px 14px rgba(37,99,235,.22);
 }
-
+ 
 .brand-text h1 {
     margin: 0;
     color: #123477;
     font-size: 21px;
     font-weight: 900;
 }
-
+ 
 .brand-text span {
     display: block;
     margin-top: 3px;
     color: #64748b;
     font-size: 11px;
 }
-
+ 
 /* دکمه منوی سه‌خط */
 .main-nav-toggle {
     width: 48px;
@@ -1661,7 +1661,7 @@ body.page-loading{
     cursor: pointer;
     box-shadow: 0 4px 12px rgba(37,99,235,.08);
 }
-
+ 
 .main-nav-toggle span {
     width: 23px;
     height: 3px;
@@ -1669,7 +1669,7 @@ body.page-loading{
     background: #1e40af;
     transition: .25s;
 }
-
+ 
 /* منوی کشویی */
 .main-navigation {
     position: absolute;
@@ -1687,13 +1687,13 @@ body.page-loading{
     transform: translateY(-8px);
     transition: .22s ease;
 }
-
+ 
 .main-navigation.open {
     opacity: 1;
     visibility: visible;
     transform: translateY(0);
 }
-
+ 
 .main-navigation a,
 .main-navigation button {
     display: flex;
@@ -1712,18 +1712,18 @@ body.page-loading{
     text-decoration: none;
     cursor: pointer;
 }
-
+ 
 .main-navigation a:hover,
 .main-navigation button:hover {
     background: #eff6ff;
 }
-
+ 
 /* کارت‌های رنگی و درخشان */
 .main-menu-grid {
     grid-template-columns: repeat(2,minmax(0,1fr));
     gap: 15px;
 }
-
+ 
 .main-menu-card {
     position: relative;
     overflow: hidden;
@@ -1734,7 +1734,7 @@ body.page-loading{
     box-shadow: 0 6px 18px rgba(37,99,235,.08);
     transition: transform .25s, box-shadow .25s, border-color .25s;
 }
-
+ 
 .main-menu-card::after {
     content: "";
     position: absolute;
@@ -1747,54 +1747,54 @@ body.page-loading{
     animation: mainCardShine 4.5s infinite;
     pointer-events: none;
 }
-
+ 
 @keyframes mainCardShine {
     0%,65% { left: -80%; }
     100% { left: 140%; }
 }
-
+ 
 .main-menu-card.is-selected {
     transform: translateY(-3px) scale(.98);
     border-color: #2563eb;
     box-shadow: 0 0 0 3px rgba(37,99,235,.13),0 10px 24px rgba(37,99,235,.16);
 }
-
+ 
 .main-menu-card:nth-child(1) {
     background: linear-gradient(130deg,#eff6ff,#dbeafe);
 }
-
+ 
 .main-menu-card:nth-child(2) {
     background: linear-gradient(130deg,#f3e8ff,#ede9fe);
 }
-
+ 
 .main-menu-card:nth-child(3) {
     background: linear-gradient(130deg,#ecfdf5,#d1fae5);
 }
-
+ 
 .main-menu-card:nth-child(4) {
     background: linear-gradient(130deg,#fff7ed,#ffedd5);
 }
-
+ 
 .main-menu-card:nth-child(1) .main-menu-icon {
     background: #2563eb;
     color: white;
 }
-
+ 
 .main-menu-card:nth-child(2) .main-menu-icon {
     background: #6d28d9;
     color: white;
 }
-
+ 
 .main-menu-card:nth-child(3) .main-menu-icon {
     background: #059669;
     color: white;
 }
-
+ 
 .main-menu-card:nth-child(4) .main-menu-icon {
     background: #ea8a13;
     color: white;
 }
-
+ 
 .main-menu-icon {
     position: relative;
     z-index: 1;
@@ -1804,13 +1804,13 @@ body.page-loading{
     border-radius: 50%;
     font-size: 28px;
 }
-
+ 
 .main-menu-card strong,
 .main-menu-card small {
     position: relative;
     z-index: 1;
 }
-
+ 
 @media(max-width:600px) {
     .header { padding: 11px 13px; }
     .brand .logo { width: 43px; height: 43px; }
@@ -1824,13 +1824,13 @@ body.page-loading{
         font-size: 23px;
     }
 }
-
+ 
 @media(prefers-reduced-motion:reduce) {
     .main-menu-card::after { animation: none; }
     .main-navigation,
     .main-menu-card { transition: none; }
 }
-
+ 
 </style>
 </head>
  <body class="page-loading">
@@ -1960,7 +1960,7 @@ body.page-loading{
       <div class="start-hero-icon">📝</div>
       <div class="start-hero-text">
         <h2 id="startExamTitle">آزمون ریاضی</h2>
-        <p class="subtitle" id="startExamSubtitle">برای شرکت در آزمون، اطلاعات خود را وارد کنید. سپس به صفحه پرداخت امن منتقل می‌شوید.</p>
+        <p class="subtitle" id="startExamSubtitle">برای ثبت سفارش و شرکت در آزمون، ابتدا وارد حساب دانش‌آموزی خود شوید.</p>
       </div>
     </div>
  
@@ -1968,46 +1968,14 @@ body.page-loading{
      <div class="loading">در حال دریافت اطلاعات آزمون...</div>
     </div>
  
-    <div class="form-section">
-      <div class="form-section-title">📋 اطلاعات دانش‌آموز</div>
-      <div class="field">
-       <label>نام و نام خانوادگی</label>
-       <div class="input-wrap">
-        <span class="input-icon">👤</span>
-        <input id="nameInput" type="text" placeholder="مثلاً حسین خراسانی" autocomplete="name">
-       </div>
-      </div>
-      <div class="field">
-       <label>شماره موبایل</label>
-       <div class="input-wrap">
-        <span class="input-icon">📱</span>
-        <input id="phoneInput" type="tel" placeholder="مثلاً ۰۹۱۲۱۲۳۴۵۶۷" autocomplete="tel" inputmode="tel" dir="ltr" maxlength="11">
-       </div>
-       <span class="hint">شماره موبایل فقط برای ثبت سفارش و نمایش اطلاعات شرکت‌کننده استفاده می‌شود.</span>
-      </div>
-      <div class="field-row">
-        <div class="field">
-         <label for="schoolNameInput">نام مدرسه</label>
-         <div class="input-wrap">
-          <span class="input-icon">🏫</span>
-          <input id="schoolNameInput" type="text" placeholder="نام مدرسه" autocomplete="organization" maxlength="120" required>
-         </div>
-        </div>
-        <div class="field">
-         <label for="gradeInput">پایه تحصیلی</label>
-         <div class="input-wrap">
-          <span class="input-icon">🎓</span>
-          <input id="gradeInput" type="text" placeholder="مثلاً دهم" maxlength="40" required>
-         </div>
-        </div>
-      </div>
-      <div class="field">
-       <label for="academicTrackInput">رشته تحصیلی</label>
-       <div class="input-wrap">
-        <span class="input-icon">📚</span>
-        <input id="academicTrackInput" type="text" placeholder="مثلاً ریاضی‌فیزیک، تجربی یا انسانی" maxlength="80" required>
-       </div>
-      </div>
+    <div class="form-section account-order-notice">
+      <div class="form-section-title">ثبت سفارش با اطلاعات حساب دانش‌آموزی</div>
+      <p class="subtitle" style="margin:8px 0 12px">
+        اطلاعات نام، شماره موبایل، مدرسه، پایه و رشته تحصیلی از حساب کاربری شما دریافت می‌شود و نیازی به وارد کردن دوباره آن‌ها نیست.
+      </p>
+      <a class="secondary-btn" href="/student.html" style="display:block;text-align:center;text-decoration:none">
+        ورود یا ثبت‌نام دانش‌آموز
+      </a>
     </div>
  
     <div id="startError"></div>
@@ -2954,7 +2922,7 @@ function renderExamInfo(){
     if ($("paymentExamTitle")) $("paymentExamTitle").textContent = "پرداخت " + currentExamTitle;
     if ($("runningExamTitle")) $("runningExamTitle").textContent = currentExamTitle;
     if ($("startExamSubtitle")) {
-        $("startExamSubtitle").textContent = `برای شرکت در آزمون «${currentExamTitle}»، اطلاعات خود را وارد کنید. سپس به صفحه پرداخت امن منتقل می‌شوید.`;
+        $("startExamSubtitle").textContent = `برای شرکت در آزمون «${currentExamTitle}»، ابتدا وارد حساب دانش‌آموزی خود شوید.`;
     }
  
     const questions =
@@ -3246,9 +3214,7 @@ async function loadExam(){
         examQuestionsCount = Number(data.questionCount);
         renderExamInfo();
         button.disabled = false;
-        button.textContent = Number(data.pricing?.finalPrice ?? data.pricing?.final_price ?? data.exam?.finalPrice ?? data.exam?.final_price ?? data.exam?.price ?? 0) === 0
-            ? "ثبت‌نام رایگان و ورود"
-            : "پرداخت و ورود";
+        button.textContent = "ثبت سفارش و ادامه";
     } catch (error) {
         console.error("[AZMOON_LOAD_DIAG] exam load failed", error);
         info.innerHTML = `
@@ -3383,122 +3349,113 @@ async function createOrderAndPay(){
  
     clearError("startError");
  
+    const button = $("startPaymentButton");
+    button.disabled = true;
+    button.textContent = "در حال بررسی حساب و ایجاد سفارش...";
  
-    const name =
-        sanitizeName(
-            $("nameInput").value
-        );
+    try {
+        // ابتدا نشست و اطلاعات حساب دانش‌آموز بررسی می‌شود.
+        const profileResponse = await fetch(`${API}/api/student/me`, {
+            method: "GET",
+            credentials: "same-origin",
+            cache: "no-store",
+            headers: { "Accept": "application/json" }
+        });
+        const profileData = await readApiJson(profileResponse);
  
- 
-    const phone =
-        normalizePhone(
-            $("phoneInput").value
-        );
- 
-    const schoolName = $("schoolNameInput").value.trim();
-    const grade = $("gradeInput").value.trim();
-    const academicTrack = $("academicTrackInput").value.trim();
- 
- 
-    if(name.length < 2){
- 
-        showError(
-            "startError",
-            "لطفاً نام و نام خانوادگی را وارد کنید."
-        );
- 
-        return;
- 
-    }
- 
- 
-    if(!isValidPhone(phone)){
- 
-        showError(
-            "startError",
-            "لطفاً شماره موبایل ۱۱ رقمی معتبر وارد کنید؛ مانند ۰۹۱۲۱۲۳۴۵۶۷."
-        );
- 
-        return;
- 
-    }
- 
- 
-    if (!schoolName || !grade || !academicTrack) {
-        showError("startError", "لطفاً نام مدرسه، پایه تحصیلی و رشته تحصیلی را وارد کنید.");
-        return;
-    }
- 
-    $("startPaymentButton").disabled =
-        true;
- 
- 
-    $("startPaymentButton").textContent =
-        "در حال ایجاد سفارش...";
- 
- 
-    try{
- 
-        const response =
-            await fetch(
-                `${API}/api/create-order`,
-                {
-                    method:"POST",
- 
-                    headers:{
-                        "Content-Type":
-                            "application/json"
-                    },
- 
-                    body:JSON.stringify({
- 
-                        examId:
-                            EXAM_ID,
- 
-                        name:
-                            name,
- 
-                        phone:
-                            phone,
- 
-                        schoolName:
-                            schoolName,
- 
-                        grade:
-                            grade,
- 
-                        academicTrack:
-                            academicTrack
- 
-                    })
- 
-                }
-            );
- 
- 
-        const data =
-            await readApiJson(response);
- 
- 
-        if(
-            !response.ok ||
-            !data.ok
-        ){
- 
-            throw new Error(
-                data.error ||
-                "ثبت سفارش انجام نشد. لطفاً دوباره تلاش کنید."
-            );
- 
+        if (!profileResponse.ok || !profileData.ok || !profileData.student) {
+            if (profileResponse.status === 401) {
+                showError("startError", "برای ثبت سفارش ابتدا وارد حساب دانش‌آموزی شوید. از دکمه «ورود یا ثبت‌نام دانش‌آموز» استفاده کنید.");
+                return;
+            }
+            throw new Error(profileData.error || "دریافت اطلاعات حساب دانش‌آموز انجام نشد.");
         }
  
+        const student = profileData.student;
+        lastStudentName = String(student.fullName || "").trim() || "دانش‌آموز";
+        try {
+            localStorage.setItem("math_exam_name", lastStudentName);
+        } catch (e) {}
  
-        if(!data.orderId){
+        const response = await fetch(`${API}/api/create-order`, {
+            method: "POST",
+            credentials: "same-origin",
+            headers: {
+                "Content-Type": "application/json",
+                "Accept": "application/json"
+            },
+            body: JSON.stringify({ examId: EXAM_ID })
+        });
  
-            throw new Error(
-                "شناسه سفارش از سرور دریافت نشد."
-            );
-
+        const data = await readApiJson(response);
+ 
+        if (!response.ok || !data.ok) {
+            if (response.status === 401) {
+                showError("startError", "نشست ورود شما معتبر نیست. لطفاً دوباره وارد حساب دانش‌آموزی شوید.");
+                return;
+            }
+            throw new Error(data.error || "ثبت سفارش انجام نشد. لطفاً دوباره تلاش کنید.");
+        }
+ 
+        if (!data.orderId) {
+            throw new Error("شناسه سفارش از سرور دریافت نشد.");
+        }
+ 
+        orderId = String(data.orderId);
+        try {
+            localStorage.setItem("math_exam_order_id", orderId);
+        } catch (e) {}
+ 
+        // آزمون رایگان یا دسترسی ویژه: بدون انتقال به درگاه وارد قوانین می‌شویم.
+        if (data.freeAccess === true || data.paymentBypass === true || data.status === "free") {
+            try {
+                localStorage.setItem("math_exam_paid", "1");
+            } catch (e) {}
+            hide("startCard");
+            hide("paymentCard");
+            hide("examCard");
+            hide("resultCard");
+            show("rulesCard");
+            if ($("rulesError")) {
+                $("rulesError").innerHTML = '<div class="success">دسترسی شما تأیید شد. اکنون می‌توانید آزمون را شروع کنید.</div>';
+            }
+            return;
+        }
+ 
+        // فقط وقتی سرور لینک معتبر درگاه داده باشد، دکمه پرداخت فعال می‌شود.
+        if (data.paymentReady === true && data.paymentUrl) {
+            pendingPaymentUrl = String(data.paymentUrl);
+            $("paymentPriceBox").innerHTML = `
+                <div class="price-row">
+                    <span>مبلغ قابل پرداخت</span>
+                    <strong>${Number(data.amount || 0).toLocaleString("fa-IR")} تومان</strong>
+                </div>`;
+            $("payButton").disabled = false;
+            hide("startCard");
+            show("paymentCard");
+            return;
+        }
+ 
+        // سفارش ایجاد شده اما درگاه هنوز آماده نیست؛ از ساخت سفارش تکراری جلوگیری می‌کنیم.
+        pendingPaymentUrl = null;
+        $("payButton").disabled = true;
+        $("paymentPriceBox").innerHTML = `
+            <div class="error" style="line-height:2">
+                ${escapeHtml(data.message || "سفارش شما ثبت شد، اما درگاه پرداخت در حال حاضر آماده نیست. لطفاً بعداً وضعیت را پیگیری کنید.")}
+                <br>شناسه سفارش: ${escapeHtml(orderId)}
+            </div>`;
+        hide("startCard");
+        show("paymentCard");
+        showError("paymentError", "درگاه پرداخت هنوز لینک پرداخت ارائه نکرده است؛ فعلاً امکان پرداخت وجود ندارد.");
+    } catch (error) {
+        console.error("createOrderAndPay:", error);
+        showError("startError", friendlyPaymentError(error));
+    } finally {
+        button.disabled = false;
+        button.textContent = "ثبت سفارش و ادامه";
+    }
+}
+ 
 /* =========================
    صفحه پرداخت
 ========================= */
@@ -4600,7 +4557,6 @@ function renderResult(data){
  
     lastStudentName =
         localStorage.getItem("math_exam_name") ||
-        ($("nameInput") && $("nameInput").value) ||
         "";
  
  
@@ -5056,21 +5012,7 @@ async function restoreSession(){
         localStorage.getItem(
             "math_exam_paid"
         );
- 
- 
-    const savedName =
-        localStorage.getItem(
-            "math_exam_name"
-        );
- 
- 
-    const savedPhone =
-        localStorage.getItem(
-            "math_exam_phone"
-        );
- 
- 
-    examStartedAt =
+examStartedAt =
         localStorage.getItem(
             "math_exam_started_at"
         );
@@ -5080,25 +5022,7 @@ async function restoreSession(){
         localStorage.getItem(
             "math_exam_finished_at"
         );
- 
- 
-    if(savedName){
- 
-        $("nameInput").value =
-            savedName;
- 
-    }
- 
- 
-    if(savedPhone){
- 
-        $("phoneInput").value =
-            savedPhone;
- 
-    }
- 
- 
-    /*
+/*
      * آزمون نیمه‌کاره
      */
  
