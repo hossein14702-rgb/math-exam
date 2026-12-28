@@ -7334,10 +7334,12 @@ await env.DB.prepare(`
  
         await env.DB
           .prepare(`
+            
             INSERT INTO orders (
               id,
               exam_id,
               teacher_id,
+              student_id,
               name,
               phone,
               school_name,
@@ -7347,12 +7349,13 @@ await env.DB.prepare(`
               status,
               created_at
             )
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?)
           `)
           .bind(
             orderId,
             examId,
             exam.teacher_id || "legacy_owner",
+            studentId,
             name,
             phone,
             schoolName,
@@ -7362,6 +7365,7 @@ await env.DB.prepare(`
             createdAt
           )
           .run();
+
  
         // =====================================================
         // اتصال به VPS پرداخت
