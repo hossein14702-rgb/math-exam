@@ -7256,9 +7256,9 @@ await env.DB.prepare(`
           const paidAt =
             createdAt;
  
+          
           await env.DB
             .prepare(`
-              
               INSERT INTO orders (
                 id,
                 exam_id,
@@ -7290,22 +7290,8 @@ await env.DB.prepare(`
               createdAt,
               paidAt
             )
-
-            `)
-            .bind(
-              orderId,
-              examId,
-              exam.teacher_id || "legacy_owner",
-              name,
-              phone,
-              schoolName,
-              grade,
-              academicTrack,
-              amount > 0 ? amount : 0,
-              createdAt,
-              paidAt
-            )
             .run();
+
  
           // پرداخت مستقیم/بدون درگاه نیز فروش موفق است و باید در سوابق مالی ثبت شود.
           await recordOrderFinancials(env, {
