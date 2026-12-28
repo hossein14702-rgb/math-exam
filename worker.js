@@ -7224,11 +7224,13 @@ await env.DB.prepare(`
  
         if (isFreeExam) {
           await env.DB.prepare(`
+            
             INSERT INTO orders (
-              id, exam_id, teacher_id, name, phone, school_name, grade, academic_track, amount, status, created_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, 'free', ?)
-          `).bind(orderId, examId, exam.teacher_id || "legacy_owner", name, phone, schoolName, grade, academicTrack, createdAt).run();
- 
+              id, exam_id, teacher_id, student_id, name, phone,
+              school_name, grade, academic_track, amount, status, created_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 'free', ?)
+          `).bind(orderId, examId, exam.teacher_id || "legacy_owner", studentId, name, phone, schoolName, grade, academicTrack, createdAt).run();
+
           return json({
             ok: true,
             paymentReady: false,
