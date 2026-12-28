@@ -7099,12 +7099,7 @@ await env.DB.prepare(`
         const examId =
           Number(
             body.examId || 1
-          );
-
-        const examId =
-          Number(
-            body.examId || 1
-          );
+          ); 
  
         if (!name || !phone || !schoolName || !grade || !academicTrack) {
           return json(
