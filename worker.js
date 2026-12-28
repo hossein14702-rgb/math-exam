@@ -7072,23 +7072,35 @@ await env.DB.prepare(`
         request.method === "POST" &&
         url.pathname === "/api/create-order"
       ) {
+        
         const body =
           await request.json();
- 
-        const name =
-          String(
-            body.name || ""
-          ).trim();
- 
-        const phone =
-          normalizePhone(
-            body.phone
+
+        const student = await getValidStudentSession(request, env);
+
+        if (!student) {
+          return json(
+            {
+              ok: false,
+              error: "برای ثبت سفارش ابتدا وارد حساب دانش‌آموزی خود شوید."
+            },
+            401,
+            cors
           );
- 
-        const schoolName = String(body.schoolName || "").trim();
-        const grade = String(body.grade || "").trim();
-        const academicTrack = String(body.academicTrack || "").trim();
- 
+        }
+
+        const studentId = student.student_id;
+        const name = String(student.full_name || "").trim();
+        const phone = normalizePhone(student.phone);
+        const schoolName = String(student.school_name || "").trim();
+        const grade = String(student.grade || "").trim();
+        const academicTrack = String(student.academic_track || "").trim();
+
+        const examId =
+          Number(
+            body.examId || 1
+          );
+
         const examId =
           Number(
             body.examId || 1
