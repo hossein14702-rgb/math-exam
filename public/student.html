@@ -1,4 +1,4 @@
-
+ 
 <!doctype html>
 <html lang="fa" dir="rtl">
 <head>
@@ -252,7 +252,7 @@
         <div id="onsiteClassList" class="history-list"></div>
         <div id="onsiteBookingDetails"></div>
       </section>
-
+ 
       <section class="history" style="border-style:solid">
   <h2 class="section-title">خلاصه عملکرد تحصیلی</h2>
   <div id="studentOverview" class="exam-stats">
@@ -411,7 +411,7 @@
   loadOnsiteTeachers();
   loadOnlineTeachers();
 }
-
+ 
 function escapeHTML(value){
   return String(value??"").replace(/[&<>"']/g,char=>({
     "&":"&amp;",
@@ -421,7 +421,7 @@ function escapeHTML(value){
     "'":"&#39;"
   })[char]);
 }
-
+ 
 function formatExamDate(value){
   if(!value)return "نامشخص";
   const date=new Date(value);
@@ -432,20 +432,20 @@ function formatExamDate(value){
 function renderStudentOverview(exams){
   const overview=byId("studentOverview");
   const trend=byId("studentScoreTrend");
-
+ 
   const finished=exams.filter(exam=>
     exam.status==="finished" &&
     exam.score!==null &&
     Number.isFinite(Number(exam.score))
   );
-
+ 
   const scores=finished.map(exam=>Number(exam.score));
   const average=scores.length
     ? scores.reduce((sum,value)=>sum+value,0)/scores.length
     : null;
-
+ 
   const best=scores.length ? Math.max(...scores) : null;
-
+ 
   overview.innerHTML=`
     <div class="exam-stat">
       <span>کل آزمون‌ها</span>
@@ -464,51 +464,51 @@ function renderStudentOverview(exams){
       <strong>${best===null?"—":best.toFixed(2).replace(".", "٫")}</strong>
     </div>
   `;
-
+ 
   if(!finished.length){
     trend.innerHTML='<p class="exam-empty">پس از پایان اولین آزمون، روند نمرات اینجا نمایش داده می‌شود.</p>';
     return;
   }
-
+ 
   const ordered=[...finished].sort((a,b)=>
     new Date(a.finishedAt||a.createdAt)-new Date(b.finishedAt||b.createdAt)
   ).slice(-10);
-
+ 
   const width=600;
   const height=220;
   const left=42;
   const right=20;
   const top=25;
   const bottom=42;
-
+ 
   const points=ordered.map((exam,index)=>{
     const x=ordered.length===1
       ? width/2
       : left+index*(width-left-right)/(ordered.length-1);
-
+ 
     const score=Math.max(0,Math.min(20,Number(exam.score)));
     const y=top+(20-score)*(height-top-bottom)/20;
-
+ 
     return {x,y,score,index};
   });
-
+ 
   const line=points.map(point=>
     `${point.x},${point.y}`
   ).join(" ");
-
+ 
   const circles=points.map(point=>`
     <circle cx="${point.x}" cy="${point.y}" r="5" fill="#2563eb">
       <title>آزمون ${point.index+1}: نمره ${point.score}</title>
     </circle>
   `).join("");
-
+ 
   const labels=points.map(point=>`
     <text x="${point.x}" y="${height-12}"
       text-anchor="middle" font-size="12" fill="currentColor">
       ${point.index+1}
     </text>
   `).join("");
-
+ 
   trend.innerHTML=`
     <div style="width:100%;overflow-x:auto">
       <svg viewBox="0 0 ${width} ${height}"
@@ -533,44 +533,44 @@ function renderStudentOverview(exams){
   `;
 }
  
-
+ 
 async function loadTopicAnalysis(){
   const loading=byId("topicAnalysisLoading");
   const list=byId("topicAnalysisList");
-
+ 
   loading.textContent="در حال تحلیل عملکرد شما در مباحث مختلف...";
   list.innerHTML="";
-
+ 
   try{
     const data=await api("/api/student/topic-analysis");
     const topics=Array.isArray(data.topics)?data.topics:[];
-
+ 
     if(!topics.length){
       loading.textContent="هنوز داده کافی برای تحلیل مباحث ثبت نشده است.";
       return;
     }
-
+ 
     loading.textContent="";
-
+ 
     const levelLabels={
       "قوت":"نقطه قوت",
       "ضعف":"نیازمند تمرین",
       "متوسط":"عملکرد متوسط",
       "داده ناکافی":"داده ناکافی"
     };
-
+ 
     list.innerHTML=topics.map(topic=>{
       const name=escapeHTML(topic.topic||"بدون مبحث مشخص");
       const level=topic.level||"داده ناکافی";
       const accuracy=Math.max(0,Math.min(100,Number(topic.accuracy)||0));
-
+ 
       return `
         <div class="exam-item">
           <div class="exam-head">
             <strong class="exam-title">${name}</strong>
             <span class="exam-badge">${escapeHTML(levelLabels[level]||level)}</span>
           </div>
-
+ 
           <div class="exam-stats">
             <div class="exam-stat">
               <span>درصد پاسخ صحیح</span>
@@ -593,14 +593,14 @@ async function loadTopicAnalysis(){
               <strong>${Number(topic.empty||0).toLocaleString("fa-IR")}</strong>
             </div>
           </div>
-
+ 
           <div style="height:8px;background:#e5e7eb;border-radius:20px;overflow:hidden;margin-top:12px">
             <div style="height:100%;width:${accuracy}%;background:#16a34a;border-radius:20px"></div>
           </div>
         </div>
       `;
     }).join("");
-
+ 
   }catch(error){
     loading.textContent=error.message||"دریافت تحلیل مباحث ناموفق بود.";
   }
@@ -610,33 +610,33 @@ async function loadOnlineTeachers(){
   const list = byId("onlineTeacherList");
   const classes = byId("onlineClassList");
   const details = byId("onlineBookingDetails");
-
+ 
   message.textContent = "در حال دریافت فهرست معلمان...";
   list.innerHTML = "";
   classes.innerHTML = "";
   details.innerHTML = "";
-
+ 
   try {
     const data = await api("/api/public/teachers");
     const teachers = Array.isArray(data.teachers) ? data.teachers : [];
-
+ 
     if (!teachers.length) {
       message.textContent = "در حال حاضر معلم تأییدشده‌ای برای نمایش وجود ندارد.";
       return;
     }
-
+ 
     message.textContent = "برای مشاهده کلاس‌های آنلاین، معلم موردنظر را انتخاب کنید.";
-
+ 
     list.innerHTML = teachers.map(teacher => {
       const photo = teacher.hasPhoto && teacher.photoUrl
         ? `<img src="${escapeHTML(teacher.photoUrl)}" alt="عکس معلم"
              style="width:76px;height:76px;object-fit:cover;border-radius:50%">`
         : `<div style="width:76px;height:76px;border-radius:50%;background:#edf2fa;display:grid;place-items:center;font-size:30px">👨‍🏫</div>`;
-
+ 
       const rating = teacher.averageRating == null
         ? "هنوز امتیازی ثبت نشده"
         : `${Number(teacher.averageRating).toFixed(1)} از ۵ ⭐ (${Number(teacher.ratingCount || 0)} امتیاز)`;
-
+ 
       return `
         <article class="exam-item">
           <div style="display:flex;align-items:center;gap:12px">
@@ -656,7 +656,7 @@ async function loadOnlineTeachers(){
           </button>
         </article>`;
     }).join("");
-
+ 
   } catch (error) {
     message.textContent = error.message || "دریافت فهرست معلمان ناموفق بود.";
   }
@@ -667,33 +667,33 @@ async function loadOnsiteTeachers(){
   const list = byId("onsiteTeacherList");
   const classes = byId("onsiteClassList");
   const details = byId("onsiteBookingDetails");
-
+ 
   message.textContent = "در حال دریافت فهرست معلمان...";
   list.innerHTML = "";
   classes.innerHTML = "";
   details.innerHTML = "";
-
+ 
   try {
     const data = await api("/api/public/teachers");
     const teachers = Array.isArray(data.teachers) ? data.teachers : [];
-
+ 
     if (!teachers.length) {
       message.textContent = "در حال حاضر معلم تأییدشده‌ای برای نمایش وجود ندارد.";
       return;
     }
-
+ 
     message.textContent = "برای مشاهده کلاس‌های حضوری، معلم موردنظر را انتخاب کنید.";
-
+ 
     list.innerHTML = teachers.map(teacher => {
       const photo = teacher.hasPhoto && teacher.photoUrl
         ? `<img src="${escapeHTML(teacher.photoUrl)}" alt="عکس معلم"
              style="width:76px;height:76px;object-fit:cover;border-radius:50%">`
         : `<div style="width:76px;height:76px;border-radius:50%;background:#edf2fa;display:grid;place-items:center;font-size:30px">👨‍🏫</div>`;
-
+ 
       const rating = teacher.averageRating == null
         ? "هنوز امتیازی ثبت نشده"
         : `${Number(teacher.averageRating).toFixed(1)} از ۵ ⭐ (${Number(teacher.ratingCount || 0)} امتیاز)`;
-
+ 
       return `
         <article class="exam-item">
           <div style="display:flex;align-items:center;gap:12px">
@@ -713,7 +713,7 @@ async function loadOnsiteTeachers(){
           </button>
         </article>`;
     }).join("");
-
+ 
   } catch (error) {
     message.textContent = error.message || "دریافت فهرست معلمان ناموفق بود.";
   }
@@ -722,26 +722,26 @@ async function showOnlineTeacherClasses(teacherId){
   const message = byId("onlineBookingMessage");
   const list = byId("onlineClassList");
   const details = byId("onlineBookingDetails");
-
+ 
   list.innerHTML = "";
   details.innerHTML = "";
   message.textContent = "در حال دریافت کلاس‌های آنلاین معلم...";
-
+ 
   try {
     const data = await api(
       "/api/public/teachers/classes?teacherId=" +
       encodeURIComponent(teacherId) + "&mode=online"
     );
-
+ 
     const classes = Array.isArray(data.classes) ? data.classes : [];
-
+ 
     if (!classes.length) {
       message.textContent = "این معلم در حال حاضر کلاس آنلاین فعالی ندارد.";
       return;
     }
-
+ 
     message.textContent = "کلاس‌های آنلاین فعال این معلم:";
-
+ 
     list.innerHTML = classes.map(item => `
       <article class="exam-item">
         <div class="exam-title">${escapeHTML(item.title || "کلاس آنلاین")}</div>
@@ -763,7 +763,7 @@ async function showOnlineTeacherClasses(teacherId){
         </button>
       </article>
     `).join("");
-
+ 
   } catch (error) {
     message.textContent = error.message || "دریافت کلاس‌های آنلاین ناموفق بود.";
   }
@@ -776,39 +776,39 @@ function getTehranTomorrowDate() {
     month: "2-digit",
     day: "2-digit"
   }).formatToParts(new Date());
-
+ 
   const values = {};
   parts.forEach(part => {
     values[part.type] = part.value;
   });
-
+ 
   const date = new Date(Date.UTC(
     Number(values.year),
     Number(values.month) - 1,
     Number(values.day) + 1
   ));
-
+ 
   return date.toISOString().slice(0, 10);
 }
-
-
+ 
+ 
 async function showOnlineBookingOptions(teacherId, classId) {
   const details = byId("onlineBookingDetails");
-
+ 
   details.innerHTML = `
     <article class="exam-item">
       <h3 class="exam-title">برنامه هفتگی کلاس آنلاین</h3>
-
+ 
       <div id="onlineBookingSlots" style="margin-top:12px">
         در حال دریافت برنامه معلم...
       </div>
-
+ 
       <div style="display:flex;align-items:center;gap:18px;flex-wrap:wrap;margin-top:16px">
         <span style="display:flex;align-items:center;gap:6px">
           <span style="width:13px;height:13px;border-radius:50%;background:#269653"></span>
           <strong>ساعت رزرو شده</strong>
         </span>
-
+ 
         <span style="display:flex;align-items:center;gap:6px">
           <span style="width:13px;height:13px;border-radius:50%;background:#D1D5DB"></span>
           <strong>ساعت آزاد</strong>
@@ -816,31 +816,31 @@ async function showOnlineBookingOptions(teacherId, classId) {
       </div>
     </article>
   `;
-
+ 
   await loadOnlineBookingSlots(teacherId, classId);
 }
-
+ 
 async function loadOnlineBookingSlots(teacherId, classId) {
   const box = byId("onlineBookingSlots");
-
+ 
   if (!box) return;
-
+ 
   box.textContent = "در حال دریافت برنامه هفتگی...";
-
+ 
   try {
     const tomorrow = getTehranTomorrowDate();
     const [year, month, day] = tomorrow.split("-").map(Number);
-
+ 
     const dates = Array.from({ length: 7 }, (_, index) => {
       const date = new Date(Date.UTC(
         year,
         month - 1,
         day + index
       ));
-
+ 
       return date.toISOString().slice(0, 10);
     });
-
+ 
     const results = await Promise.all(
       dates.map(async date => {
         try {
@@ -850,7 +850,7 @@ async function loadOnlineBookingSlots(teacherId, classId) {
             "&classId=" + encodeURIComponent(classId) +
             "&date=" + encodeURIComponent(date)
           );
-
+ 
           return {
             date,
             slots: Array.isArray(data.slots) ? data.slots : []
@@ -864,7 +864,7 @@ async function loadOnlineBookingSlots(teacherId, classId) {
         }
       })
     );
-
+ 
     box.innerHTML = `
       <div style="overflow-x:auto;width:100%">
         <table style="width:100%;min-width:680px;border-collapse:collapse">
@@ -875,7 +875,7 @@ async function loadOnlineBookingSlots(teacherId, classId) {
               <th style="padding:10px;border-bottom:1px solid #ccc">ساعت‌ها</th>
             </tr>
           </thead>
-
+ 
           <tbody>
             ${results.map(item => {
               const persianDate = new Date(
@@ -886,22 +886,22 @@ async function loadOnlineBookingSlots(teacherId, classId) {
                 day: "2-digit",
                 timeZone: "Asia/Tehran"
               });
-
+ 
               const weekday = new Date(
                 item.date + "T12:00:00Z"
               ).toLocaleDateString("fa-IR", {
                 weekday: "long",
                 timeZone: "Asia/Tehran"
               });
-
+ 
               const visibleSlots = item.slots.filter(
                 slot => slot.available || slot.reason === "رزروشده"
               );
-
+ 
                             const slotHtml = visibleSlots.length
                 ? visibleSlots.map(slot => {
                     const reserved = slot.reason === "رزروشده";
-
+ 
                     const commonStyle = `
                       display:inline-flex;
                       align-items:center;
@@ -915,7 +915,7 @@ async function loadOnlineBookingSlots(teacherId, classId) {
                       white-space:nowrap;
                       font-size:12px;
                     `;
-
+ 
                     if (reserved) {
                       return `
                         <span style="
@@ -926,7 +926,7 @@ async function loadOnlineBookingSlots(teacherId, classId) {
                         </span>
                       `;
                     }
-
+ 
                     return `
                       <button
                         type="button"
@@ -961,11 +961,11 @@ async function loadOnlineBookingSlots(teacherId, classId) {
                   <td style="padding:12px 8px;border-bottom:1px solid #ddd;white-space:nowrap">
                     ${escapeHTML(persianDate)}
                   </td>
-
+ 
                   <td style="padding:12px 8px;border-bottom:1px solid #ddd;white-space:nowrap">
                     <strong>${escapeHTML(weekday)}</strong>
                   </td>
-
+ 
                   <td style="padding:10px 5px;border-bottom:1px solid #ddd">
                     <div style="display:flex;flex-direction:row;flex-wrap:nowrap;overflow-x:auto">
                       ${slotHtml}
@@ -978,13 +978,13 @@ async function loadOnlineBookingSlots(teacherId, classId) {
         </table>
       </div>
     `;
-
+ 
   } catch (error) {
     box.textContent =
       error.message || "دریافت برنامه هفتگی ناموفق بود.";
   }
 }
-
+ 
 async function createOnlineBookingHold(teacherId, classId, date, startTime, button) {
   const box = byId("onlineBookingSlots");
   const originalButtonText = button ? button.textContent : "";
@@ -995,25 +995,25 @@ async function createOnlineBookingHold(teacherId, classId, date, startTime, butt
     button.style.cursor = "wait";
   }
   try {
-
+ 
     let holdMessage = byId("onlineBookingHoldMessage");
-
+ 
     if (!holdMessage) {
       holdMessage = document.createElement("p");
       holdMessage.id = "onlineBookingHoldMessage";
       box.appendChild(holdMessage);
     }
-
+ 
     holdMessage.textContent = "در حال ثبت رزرو موقت...";
-
-
+ 
+ 
     const studentData = await api("/api/student/me");
     const student = studentData.student;
-
+ 
     if (!student || !student.fullName || !student.phone) {
       throw new Error("اطلاعات حساب دانش‌آموز کامل نیست.");
     }
-
+ 
     const result = await api("/api/student/bookings/hold", {
       classId,
       date,
@@ -1023,38 +1023,38 @@ async function createOnlineBookingHold(teacherId, classId, date, startTime, butt
         phone: student.phone
       }]
     });
-
+ 
     const message = byId("onlineBookingHoldMessage");
     message.textContent =
       "رزرو موقت ثبت شد. مبلغ: " +
       Number(result.amount).toLocaleString("fa-IR") +
       " تومان. پنج دقیقه برای پرداخت فرصت دارید.";
-
+ 
     message.dataset.bookingId = result.bookingId;
     if (button) {
       button.textContent = "رزرو موقت ثبت شد";
       button.style.cursor = "default";
     }
-
+ 
     const payButton = document.createElement("button");
     payButton.type = "button";
     payButton.textContent = "پرداخت هزینه کلاس";
     payButton.style.cssText =
       "display:block;margin:12px auto;padding:12px 24px;background:#2563eb;color:white;border:0;border-radius:8px;font-weight:bold;cursor:pointer;";
-
+ 
     payButton.onclick = function () {
       startOnlineBookingPayment(result.bookingId, payButton);
     };
-
+ 
     box.appendChild(payButton);
   } catch (error) {
     const message = byId("onlineBookingHoldMessage");
-
+ 
     if (message) {
       message.textContent =
         error.message || "ثبت رزرو موقت ناموفق بود.";
     }
-
+ 
     if (button) {
       button.disabled = false;
       button.textContent = originalButtonText;
@@ -1063,59 +1063,59 @@ async function createOnlineBookingHold(teacherId, classId, date, startTime, butt
     }
   }
 }
-
-
+ 
+ 
 async function startOnlineBookingPayment(bookingId, button) {
   const message = byId("onlineBookingHoldMessage");
-
+ 
   try {
     button.disabled = true;
     button.textContent = "در حال اتصال به درگاه...";
-
+ 
     const result = await api("/api/student/bookings/pay", {
       bookingId
     });
-
+ 
     if (!result.paymentUrl) {
       throw new Error("لینک پرداخت دریافت نشد.");
     }
-
+ 
     window.location.href = result.paymentUrl;
-
+ 
   } catch (error) {
     button.disabled = false;
     button.textContent = "پرداخت هزینه کلاس";
-
+ 
     if (message) {
       message.textContent =
         error.message || "اتصال به درگاه پرداخت ناموفق بود.";
     }
   }
 }
-
+ 
 async function showOnsiteTeacherClasses(teacherId){
   const message = byId("onsiteBookingMessage");
   const list = byId("onsiteClassList");
   const details = byId("onsiteBookingDetails");
-
+ 
   list.innerHTML = "";
   details.innerHTML = "";
   message.textContent = "در حال دریافت کلاس‌های معلم...";
-
+ 
   try {
     const data = await api(
       "/api/public/teachers/classes?teacherId=" + encodeURIComponent(teacherId)
     );
-
+ 
     const classes = Array.isArray(data.classes) ? data.classes : [];
-
+ 
     if (!classes.length) {
       message.textContent = "این معلم در حال حاضر کلاس حضوری فعالی ندارد.";
       return;
     }
-
+ 
     message.textContent = "کلاس‌های حضوری فعال این معلم:";
-
+ 
     list.innerHTML = classes.map(item => `
       <article class="exam-item">
         <div class="exam-title">${escapeHTML(item.title)}</div>
@@ -1149,7 +1149,7 @@ data-class-id="${escapeHTML(item.classId)}"
 </button>
       </article>
     `).join("");
-
+ 
   } catch (error) {
     message.textContent = error.message || "دریافت کلاس‌ها ناموفق بود.";
   }
@@ -1157,21 +1157,21 @@ data-class-id="${escapeHTML(item.classId)}"
     
 async function showOnsiteBookingOptions(teacherId, classId) {
   const details = byId("onsiteBookingDetails");
-
+ 
   details.innerHTML = `
     <article class="exam-item">
       <h3 class="exam-title">برنامه هفتگی کلاس حضوری</h3>
-
+ 
       <div id="onsiteBookingSlots" style="margin-top:12px">
         در حال دریافت برنامه معلم...
       </div>
-
+ 
       <div style="display:flex;align-items:center;gap:18px;flex-wrap:wrap;margin-top:16px">
         <span style="display:flex;align-items:center;gap:6px">
           <span style="width:13px;height:13px;border-radius:50%;background:#269653"></span>
           <strong>ساعت رزرو شده</strong>
         </span>
-
+ 
         <span style="display:flex;align-items:center;gap:6px">
           <span style="width:13px;height:13px;border-radius:50%;background:#D1D5DB"></span>
           <strong>ساعت آزاد</strong>
@@ -1179,25 +1179,25 @@ async function showOnsiteBookingOptions(teacherId, classId) {
       </div>
     </article>
   `;
-
+ 
   await loadOnsiteBookingSlots(teacherId, classId);
 }
-
+ 
 async function loadOnsiteBookingSlots(teacherId, classId) {
   const box = byId("onsiteBookingSlots");
   if (!box) return;
-
+ 
   box.textContent = "در حال دریافت برنامه هفتگی...";
-
+ 
   try {
     const tomorrow = getTehranTomorrowDate();
     const [year, month, day] = tomorrow.split("-").map(Number);
-
+ 
     const dates = Array.from({ length: 7 }, (_, index) => {
       const date = new Date(Date.UTC(year, month - 1, day + index));
       return date.toISOString().slice(0, 10);
     });
-
+ 
     const results = await Promise.all(
       dates.map(async date => {
         try {
@@ -1207,7 +1207,7 @@ async function loadOnsiteBookingSlots(teacherId, classId) {
             "&classId=" + encodeURIComponent(classId) +
             "&date=" + encodeURIComponent(date)
           );
-
+ 
           return {
             date,
             slots: Array.isArray(data.slots) ? data.slots : []
@@ -1221,7 +1221,7 @@ async function loadOnsiteBookingSlots(teacherId, classId) {
         }
       })
     );
-
+ 
     box.innerHTML = `
       <div style="overflow-x:auto;width:100%">
         <table style="width:100%;min-width:680px;border-collapse:collapse">
@@ -1242,22 +1242,22 @@ async function loadOnsiteBookingSlots(teacherId, classId) {
                 day: "2-digit",
                 timeZone: "Asia/Tehran"
               });
-
+ 
               const weekday = new Date(
                 item.date + "T12:00:00Z"
               ).toLocaleDateString("fa-IR", {
                 weekday: "long",
                 timeZone: "Asia/Tehran"
               });
-
+ 
               const visibleSlots = item.slots.filter(
                 slot => slot.available || slot.reason === "رزروشده"
               );
-
+ 
               const slotHtml = visibleSlots.length
   ? visibleSlots.map(slot => {
       const reserved = slot.reason === "رزروشده";
-
+ 
       const style = `
         display:inline-flex;
         align-items:center;
@@ -1271,7 +1271,7 @@ async function loadOnsiteBookingSlots(teacherId, classId) {
         white-space:nowrap;
         font-size:12px;
       `;
-
+ 
       if (reserved) {
         return `
           <span style="${style}background:#269653">
@@ -1279,7 +1279,7 @@ async function loadOnsiteBookingSlots(teacherId, classId) {
           </span>
         `;
       }
-
+ 
       return `
         <button
           type="button"
@@ -1302,7 +1302,7 @@ async function loadOnsiteBookingSlots(teacherId, classId) {
                 : item.error
                   ? `<span>${escapeHTML(item.error)}</span>`
                   : `<span style="color:#888">ساعتی تعریف نشده</span>`;
-
+ 
               return `
                 <tr>
                   <td style="padding:12px 8px;border-bottom:1px solid #ddd;white-space:nowrap">
@@ -1328,27 +1328,27 @@ async function loadOnsiteBookingSlots(teacherId, classId) {
       error.message || "دریافت برنامه هفتگی ناموفق بود.";
   }
 }
-
+ 
 async function selectOnsiteBookingSlot(teacherId, classId, date, startTime) {
   const details = byId("onsiteBookingDetails");
-
+ 
   if (!details) return;
     let onsitePrices;
-
+ 
   try {
     const data = await api(
       "/api/public/teachers/classes?teacherId=" +
       encodeURIComponent(teacherId)
     );
-
+ 
     const selectedClass = (data.classes || []).find(
       item => String(item.classId) === String(classId)
     );
-
+ 
     if (!selectedClass) {
       throw new Error("اطلاعات کلاس پیدا نشد.");
     }
-
+ 
     onsitePrices = {
       1: Number(selectedClass.priceOne),
       2: Number(selectedClass.priceTwo),
@@ -1358,7 +1358,7 @@ async function selectOnsiteBookingSlot(teacherId, classId, date, startTime) {
     alert(error.message || "دریافت قیمت کلاس ناموفق بود.");
     return;
   }
-
+ 
   const selectedDate = new Date(
     date + "T12:00:00Z"
   ).toLocaleDateString("fa-IR-u-ca-persian", {
@@ -1367,26 +1367,26 @@ async function selectOnsiteBookingSlot(teacherId, classId, date, startTime) {
     day: "numeric",
     timeZone: "Asia/Tehran"
   });
-
+ 
   details.innerHTML = `
     <article class="exam-item">
       <h3 class="exam-title">ثبت رزرو کلاس حضوری</h3>
-
+ 
       <p>
         تاریخ انتخابی:
         <strong>${escapeHTML(selectedDate)}</strong>
       </p>
-
+ 
       <p>
         ساعت انتخابی:
         <strong>${escapeHTML(startTime)}</strong>
       </p>
-
+ 
       <div style="margin-top:15px">
         <label for="onsiteParticipantCount">
           تعداد شرکت‌کنندگان
         </label>
-
+ 
         <select
           id="onsiteParticipantCount"
           class="form-control"
@@ -1405,7 +1405,7 @@ async function selectOnsiteBookingSlot(teacherId, classId, date, startTime) {
         <strong id="onsiteSelectedPriceValue"></strong>
         تومان
       </div>
-
+ 
       <div id="onsiteParticipantsFields" style="margin-top:15px">
         <div class="form-group">
           <label>نام و نام خانوادگی شرکت‌کننده اول</label>
@@ -1416,7 +1416,7 @@ async function selectOnsiteBookingSlot(teacherId, classId, date, startTime) {
             placeholder="نام و نام خانوادگی"
           >
         </div>
-
+ 
         <div class="form-group">
           <label>شماره تلفن همراه شرکت‌کننده اول</label>
           <input
@@ -1427,7 +1427,7 @@ async function selectOnsiteBookingSlot(teacherId, classId, date, startTime) {
           >
         </div>
       </div>
-
+ 
       <button
         type="button"
         class="btn"
@@ -1441,7 +1441,7 @@ async function selectOnsiteBookingSlot(teacherId, classId, date, startTime) {
       >
         ادامه ثبت رزرو
       </button>
-
+ 
       <button
         type="button"
         class="btn"
@@ -1456,23 +1456,23 @@ async function selectOnsiteBookingSlot(teacherId, classId, date, startTime) {
     </article>
   `;
     const countSelect = byId("onsiteParticipantCount");
-
+ 
   function updateOnsitePrice() {
     const count = Number(countSelect.value);
     const price = onsitePrices[count];
-
+ 
     byId("onsiteSelectedPriceValue").textContent =
       Number(price).toLocaleString("fa-IR");
   }
-
+ 
   updateOnsitePrice();
-
+ 
   countSelect.addEventListener("change", () => {
     const count = Number(countSelect.value);
     const fields = byId("onsiteParticipantsFields");
-
+ 
     updateOnsitePrice();
-
+ 
     fields.innerHTML = Array.from({ length: count }, (_, index) => ` <div class="form-group" style="margin-top:12px">
         <label>نام و نام خانوادگی شرکت‌کننده ${index + 1}</label>
         <input
@@ -1482,7 +1482,7 @@ async function selectOnsiteBookingSlot(teacherId, classId, date, startTime) {
           placeholder="نام و نام خانوادگی"
         >
       </div>
-
+ 
       <div class="form-group">
         <label>شماره تلفن همراه شرکت‌کننده ${index + 1}</label>
         <input
@@ -1494,7 +1494,7 @@ async function selectOnsiteBookingSlot(teacherId, classId, date, startTime) {
       </div>
     `).join("");
   });
-
+ 
   details.scrollIntoView({
     behavior: "smooth",
     block: "start"
@@ -1507,42 +1507,42 @@ async function selectOnsiteBookingSlot(teacherId, classId, date, startTime) {
   startTime
 ) {
   const details = byId("onsiteBookingDetails");
-
+ 
   try {
     const count = Number(
       byId("onsiteParticipantCount").value
     );
-
+ 
     const names = details.querySelectorAll(
       'input[name="onsiteParticipantName"]'
     );
-
+ 
     const phones = details.querySelectorAll(
       'input[name="onsiteParticipantPhone"]'
     );
-
+ 
     const participants = [];
-
+ 
     for (let i = 0; i < count; i++) {
       const fullName = names[i].value.trim();
       const phone = phones[i].value.trim();
-
+ 
       if (!fullName || !/^09\d{9}$/.test(phone)) {
         throw new Error(
           "نام و شماره همراه تمام شرکت‌کنندگان را صحیح وارد کنید."
         );
       }
-
+ 
       participants.push({ fullName, phone });
     }
-
+ 
     const studentData = await api("/api/student/me");
     const student = studentData.student;
-
+ 
     if (!student || !student.fullName || !student.phone) {
       throw new Error("اطلاعات حساب دانش‌آموز کامل نیست.");
     }
-
+ 
     if (
       !participants.some(
         p => p.phone === student.phone
@@ -1552,11 +1552,11 @@ async function selectOnsiteBookingSlot(teacherId, classId, date, startTime) {
         "شماره همراه خودتان را نیز به‌عنوان یکی از شرکت‌کنندگان وارد کنید."
       );
     }
-
+ 
     details.innerHTML = `
       <p>در حال ثبت رزرو موقت کلاس حضوری...</p>
     `;
-
+ 
     const result = await api(
       "/api/student/bookings/hold",
       {
@@ -1566,27 +1566,27 @@ async function selectOnsiteBookingSlot(teacherId, classId, date, startTime) {
         participants
       }
     );
-
+ 
     details.innerHTML = `
       <article class="exam-item">
         <h3 class="exam-title">رزرو موقت کلاس ثبت شد</h3>
-
+ 
         <p>
           تعداد شرکت‌کنندگان:
           <strong>${Number(result.participantCount).toLocaleString("fa-IR")} نفر</strong>
         </p>
-
+ 
         <p>
           مبلغ قابل پرداخت:
           <strong>
             ${Number(result.amount).toLocaleString("fa-IR")} تومان
           </strong>
         </p>
-
+ 
         <p style="color:#b45309">
           پنج دقیقه برای پرداخت فرصت دارید.
         </p>
-
+ 
         <button
           type="button"
           class="btn"
@@ -1597,35 +1597,35 @@ async function selectOnsiteBookingSlot(teacherId, classId, date, startTime) {
         </button>
       </article>
     `;
-
+ 
   } catch (error) {
     alert(error.message || "ثبت رزرو ناموفق بود.");
   }
 }
-
-
+ 
+ 
 async function startOnsiteBookingPayment(bookingId) {
   const button = byId("onsiteBookingPayButton");
-
+ 
   try {
     button.disabled = true;
     button.textContent = "در حال اتصال به درگاه...";
-
+ 
     const result = await api(
       "/api/student/bookings/pay",
       { bookingId }
     );
-
+ 
     if (!result.paymentUrl) {
       throw new Error("لینک پرداخت دریافت نشد.");
     }
-
+ 
     window.location.href = result.paymentUrl;
-
+ 
   } catch (error) {
     button.disabled = false;
     button.textContent = "پرداخت هزینه کلاس";
-
+ 
     alert(
       error.message || "اتصال به درگاه پرداخت ناموفق بود."
     );
@@ -1634,39 +1634,39 @@ async function startOnsiteBookingPayment(bookingId) {
 async function loadExamHistory(){
   const loading=byId("historyLoading");
   const list=byId("historyList");
-
+ 
   loading.textContent="در حال دریافت سوابق آزمون‌ها...";
   list.innerHTML="";
-
+ 
   try{
     const data=await api("/api/student/exam-history");
     const exams=Array.isArray(data.exams)?data.exams:[];
-
+ 
     // به‌روزرسانی آمار و نمودار عملکرد تحصیلی
     renderStudentOverview(exams);
-
+ 
     if(!exams.length){
       loading.textContent="هنوز سابقه آزمونی برای حساب شما ثبت نشده است.";
       return;
     }
-
+ 
     loading.textContent="";
-
+ 
     const statusLabels={
       unpaid:"پرداخت نشده",
       paid_not_started:"پرداخت شده؛ شروع نشده",
       in_progress:"در حال انجام",
       finished:"پایان یافته"
     };
-
+ 
     list.innerHTML=exams.map(exam=>{
       const title=escapeHTML(exam.title||"آزمون");
       const status=escapeHTML(statusLabels[exam.status]||"نامشخص");
       const date=escapeHTML(formatExamDate(exam.createdAt));
       const amount=Number(exam.amount||0).toLocaleString("fa-IR");
-
+ 
       let stats="";
-
+ 
       if(exam.status==="finished"){
         stats=`
           <div class="exam-stats">
@@ -1676,9 +1676,9 @@ async function loadExamHistory(){
             <div class="exam-stat"><span>نزده</span><strong>${Number(exam.empty||0).toLocaleString("fa-IR")}</strong></div>
           </div>`;
       }
-
+ 
       let reviewButton="";
-
+ 
       if(exam.status==="finished" && exam.attemptId){
         reviewButton=`
           <button
@@ -1689,7 +1689,7 @@ async function loadExamHistory(){
             مشاهده پاسخنامه
           </button>`;
       }
-
+ 
       return `
         <article class="exam-item">
           <div class="exam-head">
@@ -1704,66 +1704,66 @@ async function loadExamHistory(){
           ${reviewButton}
         </article>`;
     }).join("");
-
+ 
   }catch(error){
     loading.textContent=error.message||"دریافت سوابق آزمون ناموفق بود.";
   }
 }
-
+ 
    async function loadExamReview(attemptId){
   const panel=byId("reviewPanel");
   const historyTitle=byId("historyTitle");
   const historyLoading=byId("historyLoading");
   const historyList=byId("historyList");
-
+ 
   historyTitle.classList.add("hidden");
   historyLoading.classList.add("hidden");
   historyList.classList.add("hidden");
-
+ 
   panel.classList.remove("hidden");
   panel.innerHTML="<p>در حال دریافت پاسخنامه...</p>";
-
+ 
   try{
     const data=await api(
       "/api/student/exam-review?attemptId="+encodeURIComponent(attemptId)
     );
-
+ 
     const sheet=Array.isArray(data.sheet)?data.sheet:[];
-
+ 
     if(!sheet.length){
       throw new Error("اطلاعات پاسخنامه پیدا نشد.");
     }
-
+ 
     const resultLabels={
       correct:"پاسخ صحیح",
       wrong:"پاسخ نادرست",
       empty:"بدون پاسخ"
     };
-
+ 
     const questionsHTML=sheet.map(q=>{
       const options=Array.isArray(q.options)?q.options:[];
-
+ 
       const optionsHTML=options.map((option,index)=>{
         const isCorrect=index===Number(q.correctIndex);
         const isSelected=q.selectedIndex!==null &&
           q.selectedIndex!==undefined &&
           index===Number(q.selectedIndex);
-
+ 
         let className="review-option";
         let label="";
-
+ 
         if(isCorrect){
           className+=" correct";
           label=" ✓ پاسخ صحیح";
         }
-
+ 
         if(isSelected && !isCorrect){
           className+=" selected-wrong";
           label+=" ✗ پاسخ شما";
         }else if(isSelected && isCorrect){
           label+=" پاسخ شما";
         }
-
+ 
         return `
           <div class="${className}">
             ${String.fromCharCode(65+index)}.
@@ -1771,51 +1771,51 @@ async function loadExamHistory(){
             <strong>${label}</strong>
           </div>`;
       }).join("");
-
+ 
       const images=Array.isArray(q.images)?q.images:[];
       const imagesHTML=images.map(item=>{
         const src=typeof item==="string"
           ? item
           : item?.url;
-
+ 
         if(typeof src!=="string" ||
           !(/^(https?:\/\/|\/)/i.test(src))){
           return "";
         }
-
+ 
         return `
           <img
             src="${escapeHTML(src)}"
             alt="تصویر سؤال ${Number(q.number)||""}"
             loading="lazy">`;
       }).join("");
-
+ 
       const result=resultLabels[q.result]||"نامشخص";
-
+ 
       return `
         <article class="review-question">
           <div class="review-question-title">
             سؤال ${Number(q.number)||""}:
             ${escapeHTML(q.question||"")}
           </div>
-
+ 
           <div class="review-images">${imagesHTML}</div>
-
+ 
           <div>${optionsHTML}</div>
-
+ 
           <div class="review-result">
             نتیجه: ${result}
           </div>
         </article>`;
     }).join("");
-
+ 
     panel.innerHTML=`
       <div class="review-header">
         <h2 class="section-title">
           پاسخنامه: ${escapeHTML(data.examTitle||"آزمون")}
         </h2>
       </div>
-
+ 
       <div class="review-summary">
         <div class="exam-stat">
           <span>نمره</span>
@@ -1834,7 +1834,7 @@ async function loadExamHistory(){
           <strong>${Number(data.empty||0)}</strong>
         </div>
       </div>
-
+ 
       <div class="review-actions no-print">
         <button class="btn" type="button" onclick="window.print()">
           چاپ پاسخنامه
@@ -1843,10 +1843,10 @@ async function loadExamHistory(){
           بازگشت به سوابق
         </button>
       </div>
-
+ 
       ${questionsHTML}
     `;
-
+ 
   }catch(error){
     panel.innerHTML=`
       <p class="message error">
@@ -1858,7 +1858,7 @@ async function loadExamHistory(){
       </button>`;
   }
 }
-
+ 
 function closeExamReview(){
   byId("reviewPanel").classList.add("hidden");
   byId("historyTitle").classList.remove("hidden");
