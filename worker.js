@@ -7776,7 +7776,7 @@ if (existingPendingOrder) {
                 ref_id = ?,
                 paid_at = ?
               WHERE id = ?
-                AND status = 'pending'
+              AND status IN ('pending', 'expired')
             `)
             .bind(
               authority,
