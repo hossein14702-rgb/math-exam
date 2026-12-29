@@ -3586,7 +3586,6 @@ function getPaymentStatus(paymentStatus) {
     if (status === "free") return `<span class="status status-payment-demo">رایگان</span>`;
     if (status === "pending") return `<span class="status status-pending">در انتظار پرداخت</span>`;
     if (status === "expired") return `<span class="status status-payment-cancelled">مهلت پرداخت تمام شده</span>`;
-    if (status === "expired") return `<span class="status status-payment-cancelled">مهلت پرداخت تمام شده</span>`;
     if (status === "failed") return `<span class="status status-payment-failed">پرداخت ناموفق</span>`;
     if (status === "cancelled") return `<span class="status status-payment-cancelled">لغو شده</span>`;
     if (status === "demo") return `<span class="status status-payment-demo">پرداخت آزمایشی</span>`;
