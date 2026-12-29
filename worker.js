@@ -7183,6 +7183,17 @@ await env.DB.prepare(`
             cors
           );
         }
+       
+// منقضی کردن سفارش‌های پرداخت‌نشده قدیمی‌تر از ۱۵ دقیقه
+await env.DB.prepare(`
+    UPDATE orders
+    SET status = 'expired'
+    WHERE student_id = ?
+      AND exam_id = ?
+      AND status = 'pending'
+      AND datetime(created_at) <= datetime('now', '-15 minutes')
+`).bind(studentId, examId).run();
+ 
  // جلوگیری از ایجاد سفارش پرداختی تکراری
 const existingPendingOrder = await env.DB
     .prepare(`
