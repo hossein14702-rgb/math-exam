@@ -3345,67 +3345,256 @@ $("startPaymentButton")
     );
  
  
-async function createOrderAndPay(){
- 
+async function createOrderAndPay() {
+
     clearError("startError");
- 
+
     const button = $("startPaymentButton");
+
+    // اگر قبلاً سفارش ساخته شده، سفارش جدید نساز.
+    if (orderId) {
+        showError(
+            "startError",
+            "برای این آزمون قبلاً سفارش ثبت شده است. لطفاً وضعیت همان سفارش را پیگیری کنید."
+        );
+        button.disabled = true;
+        return;
+    }
+
     button.disabled = true;
     button.textContent = "در حال بررسی حساب و ایجاد سفارش...";
- 
-    try {
-        // ابتدا نشست و اطلاعات حساب دانش‌آموز بررسی می‌شود.
-        const profileResponse = await fetch(`${API}/api/student/me`, {
-            method: "GET",
-            credentials: "same-origin",
-            cache: "no-store",
-            headers: { "Accept": "application/json" }
-        });
-        const profileData = await readApiJson(profileResponse);
- 
-        if (!profileResponse.ok || !profileData.ok || !profileData.student) {
-            if (profileResponse.status === 401) {
-                showError("startError", "برای ثبت سفارش ابتدا وارد حساب دانش‌آموزی شوید. از دکمه «ورود یا ثبت‌نام دانش‌آموز» استفاده کنید.");
-                return;
-            }
-            throw new Error(profileData.error || "دریافت اطلاعات حساب دانش‌آموز انجام نشد.");
-        }
- 
-        const student = profileData.student;
-        lastStudentName = String(student.fullName || "").trim() || "دانش‌آموز";
-        try {
-            localStorage.setItem("math_exam_name", lastStudentName);
-        } catch (e) {}
- 
-        const response = await fetch(`${API}/api/create-order`, {
-            method: "POST",
-            credentials: "same-origin",
-            headers: {
-                "Content-Type": "application/json",
-                "Accept": "application/json"
-            },
-            body: JSON.stringify({ examId: EXAM_ID })
-        });
- 
-        const data = await readApiJson(response);
- 
-        if (!response.ok || !data.ok) {
-            if (response.status === 401) {
-                showError("startError", "نشست ورود شما معتبر نیست. لطفاً دوباره وارد حساب دانش‌آموزی شوید.");
-                return;
-            }
-            throw new Error(data.error || "ثبت سفارش انجام نشد. لطفاً دوباره تلاش کنید.");
-        }
- 
-        if (!data.orderId) {
-            throw new Error("شناسه سفارش از سرور دریافت نشد.");
-        }
- 
-        orderId = String(data.orderId);
-        try {
-            localStorage.setItem("math_exam_order_id
 
- 
+    try {
+
+        // بررسی ورود دانش‌آموز
+        const profileResponse = await fetch(
+            `${API}/api/student/me`,
+            {
+                method: "GET",
+                credentials: "same-origin",
+                cache: "no-store",
+                headers: {
+                    "Accept": "application/json"
+                }
+            }
+        );
+
+        const profileData = await readApiJson(profileResponse);
+
+        if (
+            !profileResponse.ok ||
+            !profileData.ok ||
+            !profileData.student
+        ) {
+            if (profileResponse.status === 401) {
+                showError(
+                    "startError",
+                    "ابتدا وارد حساب دانش‌آموزی خود شوید."
+                );
+                return;
+            }
+
+            throw new Error(
+                profileData.error || "دریافت اطلاعات دانش‌آموز انجام نشد."
+            );
+        }
+
+        const student = profileData.student;
+
+        lastStudentName =
+            String(student.fullName || "").trim() || "دانش‌آموز";
+
+        try {
+            localStorage.setItem(
+                "math_exam_name",
+                lastStudentName
+            );
+        } catch (e) {}
+
+        // ایجاد سفارش با اطلاعات حساب دانش‌آموز
+        const response = await fetch(
+            `${API}/api/create-order`,
+            {
+                method: "POST",
+                credentials: "same-origin",
+                headers: {
+                    "Content-Type": "application/json",
+                    "Accept": "application/json"
+                },
+                body: JSON.stringify({
+                    examId: EXAM_ID
+                })
+            }
+        );
+
+        const data = await readApiJson(response);
+
+        // اگر سرور شناسه سفارش برگرداند، آن را ذخیره کن.
+        if (data && data.orderId) {
+
+            orderId = String(data.orderId);
+
+            try {
+                localStorage.setItem(
+                    "math_exam_order_id",
+                    orderId
+                );
+            } catch (e) {}
+        }
+
+        // مدیریت خطای سرور
+        if (!response.ok || !data.ok) {
+
+            if (response.status === 401) {
+                showError(
+                    "startError",
+                    "نشست ورود شما معتبر نیست. دوباره وارد حساب شوید."
+                );
+                return;
+            }
+
+            // سفارش ساخته شده ولی پرداخت با خطا مواجه شده است.
+            if (orderId) {
+
+                pendingPaymentUrl = null;
+
+                $("payButton").disabled = true;
+
+                hide("backToStartButton");
+                hide("startCard");
+                show("paymentCard");
+
+                $("paymentPriceBox").innerHTML = `
+                    <div class="error" style="line-height:2">
+                        سفارش شما در سرور ثبت شده، اما آماده‌سازی پرداخت با خطا مواجه شده است.
+                        لطفاً سفارش دیگری ثبت نکنید و وضعیت همین سفارش را پیگیری کنید.
+                        <br>
+                        شناسه سفارش:
+                        ${escapeHtml(orderId)}
+                    </div>
+                `;
+
+                showError(
+                    "paymentError",
+                    data.error || "پرداخت آماده نشد."
+                );
+
+                return;
+            }
+
+            throw new Error(
+                data.error || "ثبت سفارش انجام نشد."
+            );
+        }
+
+        if (!orderId) {
+            throw new Error(
+                "شناسه سفارش از سرور دریافت نشد."
+            );
+        }
+
+        // آزمون رایگان یا دسترسی ویژه
+        if (
+            data.freeAccess === true ||
+            data.paymentBypass === true ||
+            data.status === "free"
+        ) {
+
+            try {
+                localStorage.setItem(
+                    "math_exam_paid",
+                    "1"
+                );
+            } catch (e) {}
+
+            hide("startCard");
+            hide("paymentCard");
+            hide("examCard");
+            hide("resultCard");
+
+            show("rulesCard");
+
+            if ($("rulesError")) {
+                $("rulesError").innerHTML =
+                    '<div class="success">دسترسی شما تأیید شد. اکنون می‌توانید آزمون را شروع کنید.</div>';
+            }
+
+            return;
+        }
+
+        // سفارش پرداختی با لینک معتبر
+        if (
+            data.paymentReady === true &&
+            data.paymentUrl
+        ) {
+
+            pendingPaymentUrl = String(data.paymentUrl);
+
+            $("paymentPriceBox").innerHTML = `
+                <div class="price-row">
+                    <span>مبلغ قابل پرداخت</span>
+                    <strong>
+                        ${Number(data.amount || 0).toLocaleString("fa-IR")}
+                        تومان
+                    </strong>
+                </div>
+            `;
+
+            $("payButton").disabled = false;
+
+            hide("backToStartButton");
+            hide("startCard");
+            show("paymentCard");
+
+            return;
+        }
+
+        // سفارش ثبت شده اما درگاه آماده نیست
+        pendingPaymentUrl = null;
+
+        $("payButton").disabled = true;
+
+        hide("backToStartButton");
+        hide("startCard");
+        show("paymentCard");
+
+        $("paymentPriceBox").innerHTML = `
+            <div class="error" style="line-height:2">
+                ${escapeHtml(
+                    data.message ||
+                    "سفارش ثبت شده اما درگاه پرداخت آماده نیست."
+                )}
+                <br>
+                شناسه سفارش:
+                ${escapeHtml(orderId)}
+            </div>
+        `;
+
+        showError(
+            "paymentError",
+            "فعلاً امکان پرداخت وجود ندارد. لطفاً وضعیت سفارش را پیگیری کنید."
+        );
+
+    } catch (error) {
+
+        console.error(
+            "createOrderAndPay:",
+            error
+        );
+
+        showError(
+            "startError",
+            friendlyPaymentError(error)
+        );
+
+    } finally {
+
+        // پس از ثبت سفارش، امکان ثبت سفارش مجدد وجود ندارد.
+        button.disabled = Boolean(orderId);
+
+        button.textContent = "ثبت سفارش و ادامه";
+    }
+            }
 /* =========================
    صفحه پرداخت
 ========================= */
