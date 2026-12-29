@@ -7183,7 +7183,34 @@ await env.DB.prepare(`
             cors
           );
         }
- 
+ // جلوگیری از ایجاد سفارش پرداختی تکراری
+const existingPendingOrder = await env.DB
+    .prepare(`
+        SELECT id, amount, created_at
+        FROM orders
+        WHERE student_id = ?
+          AND exam_id = ?
+          AND status = 'pending'
+        ORDER BY created_at DESC
+        LIMIT 1
+    `)
+    .bind(studentId, examId)
+    .first();
+
+if (existingPendingOrder) {
+    return json(
+        {
+            ok: false,
+            duplicateOrder: true,
+            orderId: existingPendingOrder.id,
+            amount: existingPendingOrder.amount,
+            error:
+                "برای این آزمون یک سفارش پرداخت‌نشده دارید. لطفاً وضعیت همان سفارش را پیگیری کنید."
+        },
+        409,
+        cors
+    );
+}
         const pricing =
           getEffectivePrice(exam);
  
