@@ -3403,58 +3403,8 @@ async function createOrderAndPay(){
  
         orderId = String(data.orderId);
         try {
-            localStorage.setItem("math_exam_order_id", orderId);
-        } catch (e) {}
- 
-        // آزمون رایگان یا دسترسی ویژه: بدون انتقال به درگاه وارد قوانین می‌شویم.
-        if (data.freeAccess === true || data.paymentBypass === true || data.status === "free") {
-            try {
-                localStorage.setItem("math_exam_paid", "1");
-            } catch (e) {}
-            hide("startCard");
-            hide("paymentCard");
-            hide("examCard");
-            hide("resultCard");
-            show("rulesCard");
-            if ($("rulesError")) {
-                $("rulesError").innerHTML = '<div class="success">دسترسی شما تأیید شد. اکنون می‌توانید آزمون را شروع کنید.</div>';
-            }
-            return;
-        }
- 
-        // فقط وقتی سرور لینک معتبر درگاه داده باشد، دکمه پرداخت فعال می‌شود.
-        if (data.paymentReady === true && data.paymentUrl) {
-            pendingPaymentUrl = String(data.paymentUrl);
-            $("paymentPriceBox").innerHTML = `
-                <div class="price-row">
-                    <span>مبلغ قابل پرداخت</span>
-                    <strong>${Number(data.amount || 0).toLocaleString("fa-IR")} تومان</strong>
-                </div>`;
-            $("payButton").disabled = false;
-            hide("startCard");
-            show("paymentCard");
-            return;
-        }
- 
-        // سفارش ایجاد شده اما درگاه هنوز آماده نیست؛ از ساخت سفارش تکراری جلوگیری می‌کنیم.
-        pendingPaymentUrl = null;
-        $("payButton").disabled = true;
-        $("paymentPriceBox").innerHTML = `
-            <div class="error" style="line-height:2">
-                ${escapeHtml(data.message || "سفارش شما ثبت شد، اما درگاه پرداخت در حال حاضر آماده نیست. لطفاً بعداً وضعیت را پیگیری کنید.")}
-                <br>شناسه سفارش: ${escapeHtml(orderId)}
-            </div>`;
-        hide("startCard");
-        show("paymentCard");
-        showError("paymentError", "درگاه پرداخت هنوز لینک پرداخت ارائه نکرده است؛ فعلاً امکان پرداخت وجود ندارد.");
-    } catch (error) {
-        console.error("createOrderAndPay:", error);
-        showError("startError", friendlyPaymentError(error));
-    } finally {
-        button.disabled = false;
-        button.textContent = "ثبت سفارش و ادامه";
-    }
-}
+            localStorage.setItem("math_exam_order_id
+
  
 /* =========================
    صفحه پرداخت
