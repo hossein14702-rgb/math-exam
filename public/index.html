@@ -3632,15 +3632,17 @@ $("backToStartButton")
     .addEventListener(
         "click",
         function(){
- 
+
+            if (orderId) {
+                return;
+            }
+
             hide("paymentCard");
- 
+
             show("startCard");
- 
-            clearError(
-                "paymentError"
-            );
- 
+
+            clearError("paymentError");
+
         }
     );
  
