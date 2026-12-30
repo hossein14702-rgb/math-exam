@@ -5716,7 +5716,39 @@ function showBookingNotice(){
 function showStudentPanelNotice(){
     alert("پنل دانش‌آموز در حال آماده‌سازی است و پس از تکمیل امکان ورود و مشاهده سوابق فراهم می‌شود.");
 }
- 
+ async function loadStudentAccountInfo() {
+    const notice = document.getElementById("accountOrderNotice");
+    const info = document.getElementById("studentAccountInfo");
+    const name = document.getElementById("studentAccountName");
+
+    if (!notice || !info || !name) return;
+
+    try {
+        const response = await fetch(`${API}/api/student/me`, {
+            method: "GET",
+            credentials: "same-origin",
+            cache: "no-store",
+            headers: {
+                "Accept": "application/json"
+            }
+        });
+
+        const data = await readApiJson(response);
+
+        if (!response.ok || !data.ok || !data.student) {
+            throw new Error("Student is not logged in");
+        }
+
+        name.textContent = data.student.fullName || "دانش‌آموز";
+
+        notice.style.display = "none";
+        info.style.display = "block";
+
+    } catch (error) {
+        notice.style.display = "";
+        info.style.display = "none";
+    }
+ }
 async function initializePage(){
     hide("studentHero");
     hide("startCard");
