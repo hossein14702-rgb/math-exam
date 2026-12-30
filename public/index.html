@@ -5820,8 +5820,7 @@ if (!hasPaymentQuery && !hasSavedFlow && !hasExplicitExamId && !showExamCatalog)
     }
  
     await loadExam();
- 
- 
+    await loadStudentAccountInfo();
     await handlePaymentReturn(
         paymentQuery
     );
