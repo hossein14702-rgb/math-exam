@@ -3654,16 +3654,12 @@ $("backToStartButton")
     .addEventListener(
         "click",
         function(){
+hide("paymentCard");
+hide("startCard");
 
-            if (orderId) {
-                return;
-            }
+clearError("paymentError");
 
-            hide("paymentCard");
-
-            show("startCard");
-
-            clearError("paymentError");
+openExamMenu();
 
         }
     );
