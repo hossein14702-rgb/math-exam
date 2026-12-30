@@ -5157,7 +5157,17 @@ async function restoreSession(){
         localStorage.getItem(
             "math_exam_order_id"
         );
- 
+ const savedOrderExamId = Number(
+    localStorage.getItem("math_exam_order_exam_id") || 0
+);
+
+const savedPaymentUrl = localStorage.getItem(
+    "math_exam_payment_url"
+);
+
+const savedPaymentOrderId = localStorage.getItem(
+    "math_exam_payment_order_id"
+);
  
     const savedAttemptId =
         localStorage.getItem(
