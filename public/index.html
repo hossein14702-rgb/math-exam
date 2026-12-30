@@ -3446,6 +3446,10 @@ async function createOrderAndPay() {
                     "math_exam_order_id",
                     orderId
                 );
+                localStorage.setItem(
+                "math_exam_order_exam_id",
+                String(EXAM_ID)
+                );
             } catch (e) {}
         }
 
