@@ -5304,23 +5304,35 @@ examStartedAt =
      * سفارش ساخته شده ولی پرداخت نشده
      */
  
-    if(
-        savedOrderId &&
-        paid !== "1" &&
-        !savedAttemptId
-    ){
- 
-        orderId =
-            savedOrderId;
- 
- 
-        hide("startCard");
- 
-        show("paymentCard");
- 
-        return;
- 
+    if (
+    savedOrderId &&
+    paid !== "1" &&
+    !savedAttemptId &&
+    (!savedOrderExamId || savedOrderExamId === EXAM_ID)
+) {
+
+    orderId = savedOrderId;
+
+    pendingPaymentUrl =
+        savedPaymentOrderId === savedOrderId
+            ? savedPaymentUrl
+            : null;
+
+    $("payButton").disabled = !pendingPaymentUrl;
+
+    hide("startCard");
+    show("paymentCard");
+    show("backToStartButton");
+
+    if (!pendingPaymentUrl) {
+        showError(
+            "paymentError",
+            "لینک پرداخت ذخیره‌شده موجود نیست. لطفاً وضعیت سفارش را پیگیری کنید."
+        );
     }
+
+    return;
+}
  
  
     /*
