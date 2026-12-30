@@ -2323,17 +2323,21 @@ function isValidPhone(phone){
 function clearSession(){
  
     const keys = [
- 
-        "math_exam_order_id",
-        "math_exam_attempt_id",
-        "math_exam_started",
-        "math_exam_paid",
-        "math_exam_name",
-        "math_exam_phone",
-        "math_exam_started_at",
-        "math_exam_finished_at"
- 
-    ];
+
+    "math_exam_order_id",
+    "math_exam_order_exam_id",
+    "math_exam_payment_url",
+    "math_exam_payment_order_id",
+
+    "math_exam_attempt_id",
+    "math_exam_started",
+    "math_exam_paid",
+    "math_exam_name",
+    "math_exam_phone",
+    "math_exam_started_at",
+    "math_exam_finished_at"
+
+];
  
     keys.forEach(key =>
         localStorage.removeItem(key)
