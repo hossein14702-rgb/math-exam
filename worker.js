@@ -7246,7 +7246,6 @@ if (existingPendingOrder) {
         cors
     );
 }
-}
         const pricing =
           getEffectivePrice(exam);
  
