@@ -7907,8 +7907,10 @@ if (!student) {
               name
             FROM orders
             WHERE id = ?
-          `)
-          .bind(orderId)
+  AND student_id = ?
+LIMIT 1
+`)
+.bind(orderId, student.student_id)
           .first();
  
         if (!order) {
