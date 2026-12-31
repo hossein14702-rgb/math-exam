@@ -7193,11 +7193,10 @@ await env.DB.prepare(`
       AND status = 'pending'
       AND datetime(created_at) <= datetime('now', '-15 minutes')
 `).bind(studentId, examId).run();
- 
- // جلوگیری از ایجاد سفارش پرداختی تکراری
+// جلوگیری از ایجاد سفارش پرداختی تکراری
 const existingPendingOrder = await env.DB
     .prepare(`
-        SELECT id, amount, created_at
+        SELECT id, amount, created_at, authority
         FROM orders
         WHERE student_id = ?
           AND exam_id = ?
@@ -7209,6 +7208,31 @@ const existingPendingOrder = await env.DB
     .first();
 
 if (existingPendingOrder) {
+    const savedAuthority = String(
+        existingPendingOrder.authority || ""
+    ).trim();
+
+    if (savedAuthority) {
+        return json(
+            {
+                ok: true,
+                paymentReady: true,
+                duplicateOrder: true,
+                orderId: existingPendingOrder.id,
+                amount: existingPendingOrder.amount,
+                authority: savedAuthority,
+                paymentUrl:
+                    `https://payment.zarinpal.com/pg/StartPay/${encodeURIComponent(savedAuthority)}`,
+                error: "لینک پرداخت سفارش قبلی بازیابی شد."
+            },
+            200,
+            {
+                ...cors,
+                "Cache-Control": "no-store"
+            }
+        );
+    }
+
     return json(
         {
             ok: false,
@@ -7216,11 +7240,12 @@ if (existingPendingOrder) {
             orderId: existingPendingOrder.id,
             amount: existingPendingOrder.amount,
             error:
-                "برای این آزمون یک سفارش پرداخت‌نشده دارید. لطفاً وضعیت همان سفارش را پیگیری کنید."
+                "سفارش قبلی ثبت شده، اما شناسه پرداخت ندارد. باید وضعیت آن بررسی شود."
         },
         409,
         cors
     );
+}
 }
         const pricing =
           getEffectivePrice(exam);
