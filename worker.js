@@ -7871,6 +7871,18 @@ if (existingPendingOrder) {
         request.method === "GET" &&
         url.pathname === "/api/order-status"
       ) {
+        const student = await getValidStudentSession(request, env);
+
+if (!student) {
+  return json(
+    {
+      ok: false,
+      error: "ابتدا وارد حساب دانش‌آموزی شوید."
+    },
+    401,
+    cors
+  );
+}
         const orderId = String(
           url.searchParams.get("orderId") || ""
         ).trim();
