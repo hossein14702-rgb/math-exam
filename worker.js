@@ -7898,7 +7898,7 @@ if (!student) {
           );
         }
  
-        const order = await env.DB
+               const order = await env.DB
           .prepare(`
             SELECT
               id,
@@ -7907,10 +7907,10 @@ if (!student) {
               name
             FROM orders
             WHERE id = ?
-  AND student_id = ?
-LIMIT 1
-`)
-.bind(orderId, student.student_id)
+              AND student_id = ?
+            LIMIT 1
+          `)
+          .bind(orderId, student.student_id)
           .first();
  
         if (!order) {
