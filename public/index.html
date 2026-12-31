@@ -5303,20 +5303,123 @@ examStartedAt =
     /*
      * سفارش ساخته شده ولی پرداخت نشده
      */
- 
-    if (
+
+if (
     savedOrderId &&
     paid !== "1" &&
     !savedAttemptId &&
     (!savedOrderExamId || savedOrderExamId === EXAM_ID)
 ) {
-
     orderId = savedOrderId;
 
     pendingPaymentUrl =
         savedPaymentOrderId === savedOrderId
             ? savedPaymentUrl
             : null;
+
+    // اگر لینک پرداخت ذخیره نشده، وضعیت سفارش را از سرور بگیر.
+    if (!pendingPaymentUrl) {
+        try {
+            const statusResponse = await fetch(
+                `${API}/api/order-status?orderId=${encodeURIComponent(savedOrderId)}`,
+                {
+                    method: "GET",
+                    credentials: "same-origin",
+                    cache: "no-store",
+                    headers: { "Accept": "application/json" }
+                }
+            );
+
+            const statusData = await readApiJson(statusResponse);
+
+            if (!statusResponse.ok || !statusData.ok) {
+                throw new Error(
+                    statusData.error || "وضعیت سفارش دریافت نشد."
+                );
+            }
+
+            // اگر قبلاً پرداخت شده، مستقیم به قوانین آزمون برو.
+            if (
+                statusData.accessGranted === true ||
+                statusData.paid === true
+            ) {
+                localStorage.setItem("math_exam_paid", "1");
+                hide("startCard");
+                hide("paymentCard");
+                show("rulesCard");
+                return;
+            }
+
+            // سفارش منقضی یا غیرقابل پرداخت است.
+            if (String(statusData.status || "").toLowerCase() !== "pending") {
+                [
+                    "math_exam_order_id",
+                    "math_exam_order_exam_id",
+                    "math_exam_payment_url",
+                    "math_exam_payment_order_id"
+                ].forEach(key => localStorage.removeItem(key));
+
+                orderId = null;
+                pendingPaymentUrl = null;
+                return;
+            }
+
+            // سفارش هنوز pending است؛ لینک همان سفارش را بازیابی کن.
+            const recoveryResponse = await fetch(
+                `${API}/api/create-order`,
+                {
+                    method: "POST",
+                    credentials: "same-origin",
+                    cache: "no-store",
+                    headers: {
+                        "Content-Type": "application/json",
+                        "Accept": "application/json"
+                    },
+                    body: JSON.stringify({ examId: EXAM_ID })
+                }
+            );
+
+            const recoveryData = await readApiJson(recoveryResponse);
+
+            if (
+                !recoveryResponse.ok ||
+                !recoveryData.ok ||
+                recoveryData.paymentReady !== true ||
+                !recoveryData.paymentUrl ||
+                !recoveryData.orderId
+            ) {
+                throw new Error(
+                    recoveryData.error ||
+                    "بازیابی لینک پرداخت انجام نشد."
+                );
+            }
+
+            orderId = String(recoveryData.orderId);
+            pendingPaymentUrl = String(recoveryData.paymentUrl);
+
+            localStorage.setItem("math_exam_order_id", orderId);
+            localStorage.setItem("math_exam_order_exam_id", String(EXAM_ID));
+            localStorage.setItem("math_exam_payment_url", pendingPaymentUrl);
+            localStorage.setItem("math_exam_payment_order_id", orderId);
+
+            $("paymentPriceBox").innerHTML = `
+                <div class="price-row">
+                    <span>مبلغ قابل پرداخت</span>
+                    <strong>
+                        ${Number(recoveryData.amount || 0).toLocaleString("fa-IR")}
+                        تومان
+                    </strong>
+                </div>
+            `;
+
+        } catch (error) {
+            console.error("restore payment link:", error);
+            showError(
+                "paymentError",
+                error.message || "بازیابی لینک پرداخت انجام نشد."
+            );
+        }
+    }
 
     $("payButton").disabled = !pendingPaymentUrl;
 
@@ -5327,12 +5430,13 @@ examStartedAt =
     if (!pendingPaymentUrl) {
         showError(
             "paymentError",
-            "لینک پرداخت ذخیره‌شده موجود نیست. لطفاً وضعیت سفارش را پیگیری کنید."
+            "لینک پرداخت بازیابی نشد. لطفاً دوباره تلاش کنید یا وضعیت سفارش را پیگیری کنید."
         );
     }
 
     return;
 }
+
  
  
     /*
